@@ -46,6 +46,8 @@ parser.add_argument("--n-runs",  type=int, default=200)
 parser.add_argument("--warmup",  type=int, default=30)
 parser.add_argument("--fetch-only", action="store_true",
                     help="only stream + cache raw test samples, then exit")
+parser.add_argument("--payload-only", action="store_true",
+                    help="skip edge/server timing (e.g. on non-target hardware)")
 parser.add_argument("--skip-mobileclip", action="store_true")
 parser.add_argument("--out", default="results/raw_offload.json")
 args = parser.parse_args()
@@ -139,7 +141,15 @@ for name, p in payload.items():
               + (f"   ({p['x_vs_emmi_256B']:.0f}x EMMI)" if "x_vs_emmi_256B" in p else ""))
     t = p.get("tx_ms_at_mean")
     if t:
-        print(f"  {'':<26s} tx ms: " + "  ".join(f"{k} {v:.2f}" for k, v in t.items()))
+        print(f"  {'' if 'bytes' in p else name:<26s} tx ms: " + "  ".join(f"{k} {v:.2f}" for k, v in t.items()))
+
+if args.payload_only:
+    os.makedirs(os.path.dirname(args.out) or ".", exist_ok=True)
+    with open(args.out, "w") as f:
+        json.dump({"n_test_images": len(raw), "n_test_pairs": len(pairs),
+                   "payload": payload}, f, indent=2)
+    print(f"\nSaved → {args.out}")
+    raise SystemExit(0)
 
 # Representative sample for timing: the median-size original JPEG
 med_i = int(np.argsort(img_bytes["jpeg_original"])[len(raw) // 2])
