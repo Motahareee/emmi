@@ -1,0 +1,1912 @@
+\documentclass[onecolumn]{IEEEtran}
+\usepackage[utf8]{inputenc}
+\usepackage{hyperref}
+\pagestyle{plain}
+% The preceding line is only needed to identify funding in the first footnote. If that is unneeded, please comment it out.
+%Template version as of 6/27/2024
+% \usepackage{tikz}
+% \usetikzlibrary{positioning}
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{algorithmic}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
+    T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
+\usepackage{hyperref}
+\usepackage{booktabs}
+\usepackage{float}
+\usepackage{enumitem}
+\usepackage{dblfloatfix}
+% Revision highlighting: switch to \newcommand{\new}[1]{#1} to remove before submission
+\newcommand{\new}[1]{\textcolor{blue}{#1}}
+
+\begin{document}
+% Meaning Travels Light: 
+% Cross-Modal Alignment and Latent Compression for Edge MLLM Inference
+\title{EMMI: Edge Multi-Modal Intelligence for Communication-Efficient MLLM Inference via Fused Representation Compression
+% EMMI: Edge Multi-Modal Intelligence for Efficient MLLM Inference via Cross-Modal Fusion and  Compression\\
+% {\footnotesize \textsuperscript{*}Note: Sub-titles are not captured for https://ieeexplore.ieee.org  and
+% should not be used}
+%Not the Signal, the Meaning
+%The Edge Distills, the Server Decides
+\thanks{Identify applicable funding agency here. If none, delete this.}
+}
+\author{
+\IEEEauthorblockN{Motahare Mounesan and Irfan Khan}
+\IEEEauthorblockA{\\
+\textit{Texas A\&M University}\\
+% College Station, TX, USA\\
+\{motahare, irfankhan\}@tamu.edu}
+}
+
+% \author{\IEEEauthorblockN{Motahare Mounesan}
+% \IEEEauthorblockA{\textit{dept. name of organization (of Aff.)} \\
+% \textit{Texas A\&M University}\\
+% \textit{name of organization (of Aff.)}\\
+% College Station, TX, USA  \\
+% motahare@tamu.edu}
+% \and
+% \IEEEauthorblockN{Irfan Khan}
+% \IEEEauthorblockA{\textit{dept. name of organization (of Aff.)} \\
+% \textit{name of organization (of Aff.)}\\
+% College Station, TX, USA \\
+% irfankhan@tamu.edu}
+% }
+
+\maketitle
+\begin{abstract}
+Recent advances in multimodal large language models (MLLMs) have opened new opportunities for edge intelligence by enabling reasoning across heterogeneous sensor modalities, such as vision, text, and telemetry data. However, deploying these capabilities on resource-constrained edge platforms remains challenging due to the substantial computational, memory, and communication demands of modern MLLMs. Rather than transmitting raw sensor observations or partitioning neural networks at intermediate layers, Edge Multi-Modal Intelligence (EMMI) communicates a compact representation between edge devices and server resources, enabling communication-efficient edge MLLM inference. To achieve this, EMMI performs modality-specific encoding, cross-modal representation fusion, and learned compression at the edge, transmitting only a compact latent representation to server-side resources for high-capacity MLLM reasoning. %By decoupling edge-side multimodal representation generation from server-side language reasoning, EMMI reduces communication overhead, preserves sensitive data locally, and establishes a fixed-size communication interface between heterogeneous edge devices and MLLMs. 
+This representation-centric design reduces communication overhead, preserves local data privacy, and provides a fixed-size interface between heterogeneous edge devices and server-side MLLMs. Evaluation on a representative multimodal benchmark demonstrates that EMMI can reduce the communication payload by 32× while maintaining comparable downstream accuracy, resulting in up to a 3.4× reduction in estimated end-to-end inference latency under bandwidth-constrained edge conditions.
+% Recent advances in multimodal large language models (MLLMs) have enabled powerful reasoning across heterogeneous modalities, creating new opportunities for intelligent decision-making in distributed edge environments. However, deploying these capabilities on resource-constrained edge platforms remains challenging due to the high computational, memory, and communication demands of modern MLLMs. This paper presents Edge Multi-Modal Intelligence (EMMI), an edge–server architecture that decouples multimodal representation generation from high-capacity MLLM reasoning. Rather than transmitting raw sensor streams or exchanging large intermediate features, EMMI performs modality-specific encoding and cross-modal representation processing at the edge to generate compact representations for communication-efficient inference. These representations are further compressed using a learned generative compression module before transmission to server-side resources for MLLM-based reasoning. By shifting the communication boundary from raw data and model execution to compact multimodal representations, EMMI reduces communication overhead, preserves sensitive data locally, and enables scalable multimodal intelligence under edge resource constraints. Experimental evaluation demonstrates the effectiveness of the proposed architecture in reducing communication cost and improving the feasibility of MLLM deployment across distributed edge environments.
+\end{abstract}
+
+\begin{IEEEkeywords}
+% Edge Intelligence, Multimodal Large Language Models (MLLMs), Split Computing, Compression
+Edge Intelligence, Multimodal Large Language Models (MLLMs), Representation Compression, Edge–Server Inference
+\end{IEEEkeywords}
+
+\section{Introduction}
+As edge systems become increasingly autonomous, their effectiveness depends on the ability to reason across heterogeneous modalities under strict resource constraints. In many operational environments, actionable insight requires jointly interpreting visual observations, sensor measurements, telemetry, and contextual data. This reliance on multi-modal reasoning has created growing interest in intelligent systems capable of integrating diverse information sources to support timely and context-aware decision-making at the edge. Recent advances in Multimodal Large Language Models (MLLMs) provide a promising foundation for achieving such capabilities by enabling unified processing of heterogeneous inputs.
+
+% \begin{figure}
+%     \centering
+%     \includegraphics[width=\linewidth]{Figure/Gemini_Generated_Image_83j19h83j19h83j1.png}
+%     \vspace{-20pt}
+%     \caption{ An exemplary Edge Intelligence environment using Edge-AI to fuse multimodal drone sensor streams (visual, acoustic, and GPS/telemetry), illustrating the resource gap between on-board edge inference and remote cloud processing.}
+%     \label{fig:intro}
+%     \vspace{-15pt}
+% \end{figure}
+
+Unlike conventional lightweight multi-modal models designed for specific tasks, MLLMs can capture higher-order relationships among heterogeneous inputs and perform contextual cross-modal reasoning within a unified architecture. These capabilities enable more flexible and generalizable decision-making across complex environments. However, their large computational, memory, and communication requirements create a significant deployment gap between capabilities of modern MLLMs and the resources available on edge platforms. 
+
+To enable MLLM capabilities on edge platforms, existing deployment strategies have explored reducing model complexity, utilizing remote compute resources, and minimizing communication costs. However, these approaches address individual resource constraints while leaving the fundamental challenge of efficient multi-modal reasoning under edge limitations unresolved. Reducing model size can limit the expressive capability of MLLMs, while offloading computation or transmitting intermediate representations can introduce communication overhead and latency. Therefore, enabling practical MLLM-based intelligence at the edge requires a deployment strategy that preserves task-relevant multimodal information while adapting computation and communication to edge constraints.
+% Therefore, enabling practical MLLM-based intelligence at the edge requires a deployment strategy that preserves multi-modal reasoning capability while adapting computation and communication to edge constraints.
+
+Bridging this deployment gap requires careful coordination between computation and communication across edge and server resources. Direct offloading of multi-modal inputs can reduce local processing requirements but introduces significant communication overhead when transmitting high-volume sensor streams. On-device optimization techniques reduce resource consumption but often sacrifice the reasoning capability and generality that make MLLMs valuable. Existing split-computing approaches distribute model execution across edge and server devices; however, they may still require frequent exchanges of intermediate representations during inference, limiting their effectiveness under bandwidth and latency constraints. These limitations indicate that efficient edge deployment of MLLMs requires more than reducing model size or shifting computation, but rather a strategy that preserves cross-modal reasoning capability while transforming how multi-modal information is represented and communicated between edge devices and remote resources.
+
+To address these challenges, we propose EMMI, an Edge Multi-Modal Intelligence architecture that decouples multi-modal representation generation from high-capacity MLLM reasoning across edge and server resources. Instead of transmitting raw sensor streams or relying on conventional split execution with frequent intermediate feature exchanges, EMMI performs modality-specific encoding and cross-modal fusion at the edge before communication, generating a unified multimodal representation that is subsequently compressed and transmitted to server resources. By performing multimodal interaction before transmission, EMMI changes the communication boundary from raw inputs, modality-specific features, or model activations to a compact unified representation for server-side reasoning. This representation-centric design reduces communication overhead while preserving task-relevant information and providing a fixed-size interface between heterogeneous edge devices and server-side reasoning models.
+%Instead of transmitting raw sensor streams or relying on conventional split execution with frequent intermediate feature exchanges, EMMI performs modality-specific encoding at the edge to generate compact representations that retain cross-modal information relevant for downstream reasoning. These representations are compressed and transmitted to server resources, where MLLM-based reasoning is performed. By shifting the communication boundary from raw data and model activations to structured multi-modal representations, EMMI reduces communication overhead while reducing exposure of raw sensor data and enabling MLLM-based intelligence under edge constraints.
+
+
+%By shifting the communication boundary from raw data and model activations to structured multi-modal representations, EMMI reduces communication overhead while improving privacy preservation and enabling MLLM-based intelligence under edge constraints.
+
+The remainder of this paper is organized as follows. Section II presents related work on MLLMs and edge intelligence. Section III describes the proposed EMMI framework and system architecture. Section IV presents the experimental methodology and evaluation setup. Section V discusses the results and analysis. Finally, Section VI concludes the paper.
+
+
+
+\iffalse
+% To address these challenges, we propose EMMI, an Edge Multi-Modal Intelligence architecture that decouples multi-modal representation generation from high-capacity MLLM reasoning across edge and server resources. Instead of transmitting raw sensor streams or relying on conventional split execution with frequent intermediate feature exchanges, EMMI performs modality-specific encoding at the edge to generate compact representations that preserve cross-modal information. These representations are compressed and transmitted to server-side resources, where MLLM-based reasoning is performed. By shifting the communication boundary from raw data and model activations to structured multi-modal representations, EMMI reduces communication overhead while enabling MLLM-based intelligence under edge resource constraints. Additionally, processing raw sensor observations locally reduces exposure of sensitive operational data, providing improved privacy preservation for edge deployments. 
+
+% The main contributions of this work are summarized as follows:
+% \begin{itemize}
+%     \item We introduce EMMI, an edge–server architecture that decouples sensing-side processing from server-side MLLM reasoning by shifting communication from raw data and model activations to compact multi-modal representations, reducing communication overhead and limiting exposure of sensitive sensor data.
+    
+%     \item We develop a multi-modal representation pipeline that performs modality-specific encoding, cross-modal alignment, and learned compression to generate compact latent representations for efficient MLLM inference under edge resource constraints.
+
+% \end{itemize}
+
+
+% This reliance on multi-modal reasoning is driving the development of intelligent systems capable of integrating diverse information sources to support timely and context-aware decision-making at the edge.
+
+% Operational domains, including military operations, public safety, healthcare, and disaster response, increasingly rely on distributed sensing and rapid decision-making at the edge. Surface vessels, unmanned systems, mobile platforms, and autonomous assets continuously generate heterogeneous data streams, including visual observations, acoustic signals, environmental measurements, and textual information, that must be interpreted in near real time. In these environments, actionable insight often emerges not from a single modality but from the interaction among multiple sources of information. For example, combining visual observations with sensor measurements and contextual reports can provide a more complete understanding of dynamic situations than analyzing each modality independently. These limitations motivate unified multi-modal systems capable of capturing relationships across heterogeneous data sources.
+
+% Traditionally, multi-modal systems have relied on separate models for processing individual modalities, followed by late-stage fusion or task-specific integration. While effective for narrow applications, these approaches often provide limited interaction between modalities and struggle to capture higher-order relationships across complex operational environments. Recent advances in Multimodal Large Language Models (MLLMs) introduce a new paradigm by enabling unified processing and reasoning over heterogeneous inputs. By integrating modality-specific encoders with large language models, MLLMs can perform contextual cross-modal reasoning and generate more comprehensive interpretations, making them valuable for mission-critical applications where decisions depend on information from multiple sources.
+
+% Despite their potential, deploying MLLMs in edge environments remains challenging due to substantial computational and memory requirements. MLLM inference involves multiple stages, including modality encoding, feature integration, and large-scale language-model-based reasoning, creating significant processing overhead. For example, LLaVA-1.5 combines visual encoders with a Vicuna-13B language model to perform multi-modal reasoning. Processing a single 336 × 336 image with a 40-token text prompt requires approximately 18.2 TFLOPs of computation and 41.6 GB of memory, exceeding the capabilities of resource-constrained edge platforms such as the NVIDIA Jetson TX2, which provides only 8 GB of memory and approximately 1.3 TFLOPs in FP16 computation.
+
+% This gap between MLLM requirements and edge-device capabilities creates major barriers for practical deployment. Large model parameters and intermediate features can exceed onboard capacity, while computational overhead increases latency and energy consumption. Although computation offloading to nearby servers or cloud infrastructure can overcome local resource limitations, transmitting high-volume sensor streams introduces additional communication latency and power costs. In bandwidth-constrained operational environments, such as unmanned and mobile platforms, raw data transfer can become a critical bottleneck.
+
+% Existing deployment strategies therefore face a fundamental tradeoff. On-device optimization reduces local computation but remains limited by the scale of modern MLLMs, while offloading reduces local processing requirements at the cost of increased communication overhead. Neither approach alone provides a scalable solution for real-time multi-modal intelligence under resource constraints. This motivates the need for architectures that jointly optimize computation, communication, and multi-modal information processing across heterogeneous edge and server resources.
+
+% To address these challenges, we propose **EMMI (Edge Multi-Modal Intelligence)**, an edge-optimized framework for enabling efficient MLLM-based intelligence on resource-constrained platforms. Unlike approaches that transmit raw sensor streams or attempt full MLLM execution locally, EMMI introduces a structured edge–server processing pipeline that performs lightweight modality processing near the data source and transfers compact, communication-efficient multi-modal information to more capable resources for advanced reasoning. Rather than treating communication as a separate data-transfer stage, EMMI jointly considers multi-modal processing and information transmission as part of the inference pipeline. By preserving relationships across modalities while reducing unnecessary computation and transmission overhead, EMMI enables practical multi-modal intelligence under strict latency, bandwidth, and power constraints.
+
+% The contributions of this work are summarized as follows:
+% \begin{itemize}
+% \item We propose EMMI, an edge-oriented framework for efficient deployment of MLLM-based multi-modal intelligence in resource-constrained environments.
+% \item We develop a communication-aware edge–server inference pipeline that transforms heterogeneous sensor streams into compact multi-modal information before transmission, reducing computation and communication overhead while maintaining cross-modal reasoning capability.
+% \item We evaluate EMMI across representative edge platforms and multi-modal workloads, analyzing latency, bandwidth utilization, energy consumption, and inference performance.
+% \end{itemize}
+\fi
+% \vspace{-3pt}
+
+% \color{black}
+% \vspace{-3pt}
+\section{RELATED WORK}
+% \vspace{-3pt}
+\input{relatedwork}
+
+% \vspace{-3pt}
+\section{System Model and Solution Approach}
+% \vspace{-3pt}
+In this section, we introduce the edge--server system model and the design of EMMI for communication-efficient MLLM inference under edge constraints.
+% In this section, we introduce the edge–server multimodal intelligence system model and describe the design principles and architecture of the proposed EMMI framework for communication-efficient MLLM inference under edge resource constraints.
+
+\begin{figure*}[t]
+    \centering
+    {
+        \includegraphics[width=\textwidth]{Figure/SEC_workshop.drawio_1.png}
+        \vspace{-25pt}
+        \caption{EMMI pipeline: encode, fuse, and compress at the edge;
+        decompress, and reason at the server.}
+        \label{fig:pipeline}
+        % \vspace{-10pt}
+    }
+\end{figure*}
+
+
+% \vspace{-5pt}
+\subsection{System Model}
+\label{sec:system}
+We consider a distributed edge--server multimodal intelligence system consisting
+of one or more resource-constrained edge platforms connected through
+bandwidth-limited wireless links to remote server infrastructure equipped with
+high-capacity multimodal large language models (MLLMs). Edge platforms collect
+and perform local processing on heterogeneous sensor observations, while
+server-side resources provide computationally intensive multimodal reasoning. Let $\mathcal{V}=\{v_1,v_2,\dots,v_N\}$ denote a set of edge devices, where
+$N$ represents the number of participating edge platforms. Each edge device
+collects observations from multiple modalities at time step $t$, represented as:
+% \vspace{-5pt}
+\begin{equation}
+X_i^t=\{x_{i,1}^t,x_{i,2}^t,\dots,x_{i,M_i}^t\},
+\end{equation}
+% \vspace{-15pt}
+
+\noindent where $M_i$ denotes the number of available modalities at edge device $i$ and $x_{i,m}^t$ represents the observation from modality $m$. The system aims to obtain MLLM-based reasoning results from heterogeneous observations collected at edge devices. Since high-capacity MLLMs require substantial computational and memory resources, inference is performed collaboratively between edge platforms and remote servers. This requires transferring information from edge observations through
+wireless links for server-side MLLM processing. Accordingly, end-to-end inference latency consists of edge processing ($T_{\mathrm{edge}}$), communication ($T_{\mathrm{comm}}$),
+and server-side reasoning ($T_{\mathrm{server}}$ ):
+% \vspace{-12pt}
+\begin{equation}
+T_{\mathrm{total}} =
+T_{\mathrm{edge}} +
+T_{\mathrm{comm}} +
+T_{\mathrm{server}},
+\end{equation}
+% \vspace{-15pt}
+
+% where $T_{\mathrm{edge}}$ represents local processing performed on the edge
+% platform, $T_{\mathrm{comm}}$ represents the latency associated with
+% transferring information between edge and server resources, and
+% $T_{\mathrm{server}}$ represents server-side MLLM inference latency.
+
+% \noindent where $T_{\mathrm{edge}}$, $T_{\mathrm{comm}}$, and $T_{\mathrm{server}}$ represent edge processing, communication latency, and server-side MLLM inference latency, respectively. 
+The communication latency depends on the transmitted data size $S_{\mathrm{tx}}$
+and available bandwidth $B$:
+% The communication latency depends on the amount of transmitted information and
+% the available wireless bandwidth:
+% \vspace{-5pt}
+\begin{equation}
+T_{\mathrm{comm}} =
+\frac{S_{\mathrm{tx}}}{B},
+\end{equation}
+% \vspace{-15pt}
+
+% \noindent where $S_{\mathrm{tx}}$ is the transmitted data size and $B$ is the available bandwidth. 
+Therefore, the system
+must balance the computational workload assigned to edge and server resources
+while minimizing communication overhead under edge resource constraints.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+% \vspace{-5pt}
+\subsection{EMMI Framework}
+\label{sec:emmi}
+% To enable efficient MLLM inference within the system model described above,
+% EMMI introduces a representation-centric edge--server architecture that changes
+% what information is exchanged between edge and server resources. Instead of
+% transmitting raw sensor streams or architecture-dependent intermediate
+% activations, EMMI transfers compact multimodal representations generated at the
+% edge for server-side MLLM reasoning. This design separates edge-side
+% representation generation from computationally intensive server-side
+% reasoning, enabling efficient communication, flexible deployment, and privacy
+% preservation by reducing exposure of raw sensor data during transmission.
+% Figure~\ref{fig:pipeline} illustrates the overall EMMI architecture.
+
+To enable efficient MLLM inference under the system model above, EMMI adopts a representation-centric edge--server architecture in which edge devices generate compact multimodal representations for server-side reasoning, rather than transmitting raw sensor streams or architecture-dependent activations. This design separates resource-constrained edge processing from compute-intensive MLLM reasoning while reducing communication overhead and exposure of raw sensor data. Figure~\ref{fig:pipeline} illustrates the overall architecture.
+
+\noindent \textbf{I) Edge-side Multimodal Representation Generation. }The edge pipeline consists of three components: encoding, cross-modal fusion, and representation compression. Together, they generate the multimodal representation that serves as the communication interface between edge and server resources.
+
+% \begin{itemize}[leftmargin=*, itemsep=0pt, topsep=2pt]
+    % \item \textit
+    \noindent\textbullet\textit{ Encoding:} Each modality observation is processed independently through a
+    modality-specific encoder $e_m(\cdot)$, transforming  raw observations
+    into intermediate feature representations:
+    % \vspace{-10pt}
+    \begin{equation}
+    h_{i,m}^{t}=e_m(x_{i,m}^{t}),
+    \end{equation}
+    % \vspace{-20pt}
+    
+    \noindent where $x_{i,m}^{t}$ denotes observation from modality $m$ at edge device
+    $i$ at time $t$, and $h_{i,m}^{t}$ denotes the resulting representation.
+
+    % \item \textit
+    \noindent\textbullet\textit{ Cross-modal Fusion: }The modality feature representations are combined through a cross-modal
+    fusion operation to construct a unified multimodal representation:
+    % \vspace{-5pt}
+    \begin{equation}
+    f_i^t=A(h_{i,1}^{t},h_{i,2}^{t},\dots,h_{i,M_i}^{t}),
+    \label{eq:alignment}
+    \end{equation}
+    % \vspace{-15pt}
+    
+    \noindent where $A(\cdot)$ denotes cross-modal fusion operation and $f_i^t$
+    represents resulting multimodal feature representation. By performing
+    multimodal interaction before communication, EMMI captures relationships among
+    heterogeneous inputs rather than transmitting independent modality-specific
+    features. This enables the transmitted representation to retain cross-modal
+    information relevant to downstream MLLM reasoning.
+ 
+    % \item \textit
+    \noindent\textbullet\textit{ Representation Compression: }The fused multimodal representation ($f_i^t$) is transformed into a compact
+    representation:
+    % \vspace{-10pt}
+    \begin{equation}
+    z_i^t=g_{\phi}(f_i^t),
+    \end{equation}
+    % \vspace{-15pt}
+    
+    \noindent where $g_{\phi}(\cdot)$ represents edge-side compression module, and $z_i^t$
+    denotes the transmitted representation. The compression reduces representation dimensionality while preserving information relevant to downstream MLLM reasoning, thereby reducing communication overhead and limiting exposure of raw sensor observations.
+    % %The compression operation reduces
+    % representation dimensionality while preserving task-relevant information
+    % relevant to downstream MLLM reasoning. The compact representation establishes a fixed-size communication interface between edge and server resources, decoupling edge-side representation generation from server-side MLLM execution. Only this representation is
+    % transferred through the wireless link, reducing communication overhead while
+    % limiting exposure of raw sensor observations.
+% \end{itemize}
+
+\noindent \textbf{II) Server-side MLLM Reasoning. }The server pipeline consists of two components: representation decompression and MLLM reasoning. They transform the transmitted compact representation into the final task-specific inference result.
+
+% \begin{itemize}[leftmargin=*, itemsep=0pt, topsep=2pt]
+    % \item \textit
+    \noindent\textbullet\textit{ Representation Decompression: }The server reconstructs the multimodal representation ($z_i^t$) from the received compact representation using a server-side decompression module:
+    % \vspace{-5pt}
+    \begin{equation}
+    \hat{f}_i^t=d_{\psi}(z_i^t),
+    \end{equation}
+    % \vspace{-15pt}
+    
+    \noindent where $d_{\psi}(\cdot)$ denotes the server-side decompression module and $\hat{f}_i^t$ denotes the recovered multimodal representation.
+    
+    % \item \textit
+    \noindent\textbullet\textit{ MLLM Reasoning: }The recovered multimodal representation ($\hat{f}_i^t$) is projected into the MLLM embedding space through a server-side projection module:
+    % \vspace{-8pt}
+    \begin{equation}
+    u_i^t=p_{\theta}(\hat{f}_i^t),
+    \end{equation}
+    % \vspace{-18pt}
+    
+    \noindent where $p_{\theta}(\cdot)$ denotes the server-side projection module and $u_i^t$ denotes the resulting MLLM-compatible representation. The MLLM processes $u_i^t$ for multimodal reasoning, followed by a task-specific prediction head to generate the final inference result. The projection module and prediction head are configured for the downstream task, while edge-side representation generation remains unchanged. Thus, MLLM inference can be performed without access to the original sensor observations or modality-specific intermediate features.
+    
+    % \noindent where $p_{\psi}(\cdot)$ denotes the server-side projection module and
+    % $u_i^t$ denotes the MLLM-compatible representation used for reasoning. The
+    % projected representation is processed by the MLLM to perform multimodal reasoning, followed by a task-specific prediction head to generate
+    % the final inference result. The projection module and prediction head are
+    % configured according to the downstream task, while the edge-side
+    % representation generation remains unchanged. This enables MLLM inference
+    % without requiring access to the original sensor observations or
+    % modality-specific intermediate features.
+% \end{itemize}
+
+% This representation-centric design provides two system-level benefits. \textit{First}, EMMI keeps raw sensor observations local to the edge by transmitting only compact multimodal representations instead of raw sensor data over the edge--server link. This provides privacy benefits for distributed multimodal intelligence while preserving information required for server-side reasoning. \textit{Second}, the fixed-dimensional communication interface enables efficient multi-device deployment. Regardless of the sensing modalities or local processing pipeline, each edge device transmits the same fixed-size representation. Because all devices use the same representation format, their requests can be decompressed into a consistent representation format and efficiently batched for server-side MLLM processing. This enables parallel inference and amortizes the computational cost of MLLM reasoning across requests, improving scalability and resource efficiency.
+This representation-centric design provides two system-level benefits. \textit{First}, EMMI keeps raw sensor observations local to the edge by transmitting only compact multimodal representations instead of raw sensor data over the edge--server link, reducing the exposure of raw sensor observations while preserving information required for server-side reasoning. \textit{Second}, although the compressed representation could be directly connected to the MLLM reasoning module, EMMI decompresses the received representation into the original fused representation space before MLLM inference. This decouples the compression mechanism from the downstream reasoning module, allowing different compression techniques or compression ratios to be adopted without modifying the reasoning module itself. Thus, the compression scheme can be changed without requiring retraining of the server-side reasoning module. The reconstructed representations can also be efficiently batched for server-side MLLM processing, enabling parallel inference and amortizing the computational cost of MLLM reasoning across requests.
+
+% This representation-centric design provides two important system-level
+% benefits. \textit{First}, The fixed-dimensional communication interface also enables efficient multi-device deployment. Regardless of the sensing modalities or local processing pipeline used by each edge device, every request is transmitted using the same fixed-size representation. As a result, representations from concurrent edge devices can be directly aggregated into batches for server-side processing. This enables efficient parallel inference and amortizes the computational cost of MLLM reasoning across multiple requests, improving system scalability and resource efficiency. \textit{Second}, by communicating compact multimodal representations rather than raw sensor streams, EMMI keeps raw sensor observations local to the edge device, minimizing their exposure during edge--server communication. This architectural design provides inherent privacy benefits for distributed multimodal intelligence applications while preserving the information required for server-side reasoning.
+
+% ============================================================
+% \vspace{-5pt}
+\subsection{Proposed Method}
+\label{sec:method}
+% ============================================================
+% This section describes the key design choices that enable communication-efficient multimodal inference in EMMI. Specifically, we focus on how multimodal representations are aligned before transmission and how the resulting representation is compressed under edge communication constraints.
+
+This section describes the key design choices that enable communication-efficient multimodal inference in EMMI, focusing on cross-modal fusion before transmission and compression of the resulting representation under edge communication constraints.
+
+% \noindent \textbf
+\noindent \textbf{Cross-Modal Fusion.} The representation exchanged between edge and server determines the information available for downstream MLLM reasoning. EMMI performs cross-modal fusion before compression to construct a unified representation that captures both modality-specific characteristics and cross-modal interactions, reducing the need to transmit separate modality representations to the server.
+
+% EMMI instantiates the fusion function $A(\cdot)$ using Match Fusion, which combines modality-specific representations with explicit cross-modal interaction features. For two modalities, the fused representation is formulated as:
+EMMI instantiates the fusion function $A(\cdot)$ using pairwise interaction-based fusion, which combines modality-specific representations with explicit cross-modal interaction features. For two modalities, the fused representation is formulated as:
+% \vspace{-9pt}
+\begin{equation}
+f_i^t=
+\left[
+h_{i,m}^t;
+h_{i,n}^t;
+\left|h_{i,m}^t-h_{i,n}^t\right|;
+h_{i,m}^t\odot h_{i,n}^t
+\right],
+\end{equation}
+\noindent where $|\cdot|$ denotes element-wise absolute difference and $\odot$ denotes element-wise multiplication. The concatenated modality features retain individual modality information, while the difference and multiplicative terms capture complementary and correlated characteristics between modalities. For more than two modalities, the same pairwise interaction operation is applied to each modality pair, and the resulting pairwise features are aggregated to form the unified multimodal representation.
+
+% \noindent where $t$ and $v$ denote the representations of the two modalities, $|\cdot|$ represents element-wise absolute difference, and $\odot$ denotes element-wise multiplication. The concatenated modality features retain individual modality information, while the difference and multiplicative terms capture complementary and correlated characteristics between modalities. For more than two modalities, the same pairwise interaction operation is applied and the resulting features are aggregated.
+
+% \noindent where $t$ and $v$ denote the projected representations of the two modalities, $|\cdot|$ represents element-wise absolute difference, and $\odot$ denotes element-wise multiplication. The concatenated modality features retain individual modality information, while the difference and multiplicative terms capture complementary and correlated characteristics between modalities. 
+% % The formulation can be extended to more than two modalities by applying the same pairwise interaction operation among modality representations and aggregating the resulting interaction features.
+% The formulation extends to more than two modalities by applying the same pairwise interaction operation and aggregating the resulting features.
+
+\noindent \textbf{Representation Compression. } EMMI considers two compression training strategies based on the availability of downstream task supervision. When task labels are unavailable or a reusable compressed representation is desired, a task-agnostic model learns a general-purpose multimodal representation without relying on a specific inference objective. This decouples the edge-side compression module from downstream applications, allowing the same compressed representation to be reused across tasks without task-specific retraining. When task labels are available, a task-aware model incorporates supervision to optimize the compressed representation for the target inference objective while maintaining the same lightweight deployment pipeline. Both strategies operate on the same fused multimodal representation and share the same edge-side compression architecture, differing only in their training objectives.
+
+For \textit{task-agnostic compression}, EMMI jointly optimizes reconstruction fidelity and cross-modal alignment:
+
+% \vspace{-15pt}
+\begin{equation}
+\mathcal{L}_{\text{TA}}
+=
+\underbrace{\mathcal{L}_{\text{MSE}}(d_{\psi}(z),f)}_{\text{reconstruction}}
++
+\lambda
+\underbrace{\mathcal{L}_{\text{InfoNCE}}(z,\{h_m\}_{m=1}^{M})}_{\text{cross-modal alignment}},
+\label{eq:ta}
+\end{equation}
+% \vspace{-8pt}
+
+\noindent where $\mathcal{L}_{\text{MSE}}$ denotes the mean squared error reconstruction loss and $\mathcal{L}_{\text{InfoNCE}}$ denotes the contrastive alignment objective \cite{oord2018representation}. The reconstruction term minimizes distortion between the fused representation and its reconstruction, encouraging the latent space to retain multimodal information. The cross-modal alignment term encourages the compressed representation to remain aligned with the individual modality embeddings without downstream task labels. Together, these objectives learn a task-independent latent representation that preserves both multimodal information and cross-modal structure.
+
+When downstream task labels are available, EMMI uses \textit{task-aware compression} to optimize the compressed representation for the target inference objective by replacing the task-independent alignment objective with supervised contrastive learning:
+
+
+% \vspace{-17pt}
+\begin{equation}
+\mathcal{L}_{\text{TC}}
+=
+\underbrace{\mathcal{L}_{\text{MSE}}(d_{\psi}(z),f)}_{\text{reconstruction}}
++
+\lambda
+\underbrace{\mathcal{L}_{\text{SupCon}}({z_i},{y_i})}_{\text{task-specific alignment}},
+\label{eq:tc}
+\end{equation}
+% \vspace{-10pt}
+
+% \vspace{-5pt}
+% \begin{equation}
+% \underbrace{\mathcal{L}*{\text{MSE}}\left(d*{\psi}(z),f\right)}*{\text{reconstruction}}
+% +
+% \lambda
+% \underbrace{\mathcal{L}*{\text{SupCon}}(z_i,y_i)}_{\text{task-specific alignment}},
+% \label{eq:tc}
+% \end{equation}
+% \vspace{-8pt}
+
+\noindent where $y_i$ denotes the downstream task label. The reconstruction term preserves information from the fused representation, while the supervised contrastive objective shapes the compressed latent space according to the target task by encouraging samples with similar labels to become closer and samples with different labels to separate. Task supervision is introduced only through the contrastive objective during training, preserving the lightweight edge-side compression and transmission pipeline while producing a representation optimized for the downstream inference objective.
+
+
+%The effectiveness of EMMI depends on the quality of the multimodal representation transmitted between edge and server resources. After modality representations are projected and combined into a unified multimodal representation, EMMI focuses on efficient representation compression under edge communication constraints. Specifically, EMMI investigates two compression training strategies that provide different trade-offs between deployment flexibility and task optimization.
+
+
+
+% % ============================================================
+% \noindent\textbullet\textit{ Task-Agnostic Multimodal Autoencoder: }In scenarios where downstream task labels are unavailable or a reusable
+% compressed representation is desired, the Task-Agnostic Multimodal
+% Autoencoder optimizes the latent representation using only multimodal
+% information. Given the fused multimodal representation $f$ and its compressed
+% representation $z$, where $h_m$ denotes the embedding of the $m$-th modality,
+% the training objective combines reconstruction and cross-modal alignment:
+% \vspace{-10pt}
+% \begin{equation}
+% \mathcal{L}_{\text{TA}}
+% =
+% \underbrace{\mathcal{L}_{\text{MSE}}(d_{\phi}(z),f)}_{\text{reconstruction}}
+% +
+% \lambda
+% \underbrace{\mathcal{L}_{\text{InfoNCE}}(z,\{h_m\}_{m=1}^{M})}_{\text{cross-modal alignment}},
+% \label{eq:ta}
+% \end{equation}
+% \vspace{-8pt}
+
+% \noindent where $\mathcal{L}_{\text{MSE}}$ denotes the mean squared error reconstruction
+% loss and $\mathcal{L}_{\text{InfoNCE}}$ denotes the contrastive alignment
+% objective \cite{oord2018representation}. The reconstruction term minimizes
+% the distortion between the fused representation and its reconstruction,
+% encouraging the latent space to retain information from the multimodal
+% representation. The cross-modal alignment term encourages the compressed
+% representation to preserve relationships among modality embeddings without
+% requiring downstream task labels. Together, these objectives optimize a task-independent latent space that preserves both representation fidelity and multimodal structure. This
+% decouples compression learning from a specific downstream task and enables
+% the learned representation to support different applications.
+
+% ============================================================
+% \noindent\textit{2) Task-Aware Supervised Contrastive Autoencoder. }When downstream task labels are available, the compressed representation can
+% be optimized directly for the inference objective. The Task-Aware
+% Supervised Contrastive Autoencoder incorporates task supervision by replacing
+% the task-independent alignment objective with supervised contrastive learning:
+
+% \vspace{-10pt}
+% \begin{equation}
+% \mathcal{L}_{\text{TC}}
+% =
+% \underbrace{\mathcal{L}_{\text{MSE}}(d_{\phi}(z),f)}_{\text{reconstruction}}
+% +
+% \lambda
+% \underbrace{\mathcal{L}_{\text{SupCon}}(\{z_i\},\{y_i\})}_{\text{task alignment}},
+% \label{eq:tc}
+% \end{equation}
+% \vspace{-8pt}
+
+% where $y_i$ denotes the downstream task label. The reconstruction term
+% preserves information from the fused representation, while the supervised
+% contrastive objective shapes the compressed latent space according to the
+% target task by encouraging samples with similar labels to become closer and
+% samples with different labels to separate. By incorporating task supervision only during training, this approach preserves the lightweight edge-side compression and transmission pipeline
+% while producing a representation optimized for the downstream inference
+% objective.
+
+
+% We evaluate EMMI to answer two key questions: (i) whether the multimodal representation preserves task-relevant information under aggressive communication constraints, (ii) how different compression objectives trade off deployment flexibility and task-specific performance, and (iii) whether the resulting edge--server pipeline achieves reductions in communication cost and latency for resource-constrained deployments.
+\vspace{-4pt}
+\section{Evaluation}
+\label{sec:eval}
+\vspace{-2pt}
+We evaluate EMMI by first examining how effectively its compression strategies preserve multimodal information, and then assessing the resulting communication and inference efficiency. Specifically, we compare the task performance of compressed representations across methods and measure communication overhead and end-to-end latency under constrained network conditions.
+
+% We evaluate EMMI to answer two key questions: (i) whether the multimodal representation preserves task-relevant information under aggressive communication constraints, and (ii) whether the resulting edge--server pipeline achieves reductions in communication cost and latency for resource-constrained deployments.
+\vspace{-7pt}
+\subsection{Experimental Setup}
+\noindent\textbf{Dataset and Multimodal Encoders.}
+We use MS-COCO image-caption pairs~\cite{chen2015microsoft} as a representative vision-language benchmark to evaluate EMMI's multimodal representation and compression capabilities. The dataset is used for image-text matching. We evaluate two vision-language encoders representing different efficiency regimes: CLIP ViT-B/32 and its distilled lightweight variant MobileCLIP2-S0. CLIP ViT-B/32 uses an 87M-parameter image encoder, while MobileCLIP2-S0 reduces the encoder size to 11.4M parameters. Both encoders produce 512-dimensional embeddings, enabling comparison between full-size and lightweight vision-language models under communication-efficient compression.
+
+\noindent\textbf{Compression Configuration.}
+All evaluated compression approaches target a 64-dimensional latent representation.
+
+\noindent\textbf{Server-side Inference.}
+% As a proof of concept, EMMI uses a frozen GPT-2 model (117M parameters) as the server-side language-model backbone. A lightweight trainable two-layer MLP maps the received edge representation to eight soft-prompt tokens in GPT-2's embedding space. The frozen GPT-2 processes these tokens, and its final hidden representation is passed to a binary classification head.
+EMMI uses a frozen LLaVA-1.5-7B language-model backbone (6.6B parameters) as the server-side language-model backbone. A lightweight trainable two-layer MLP maps the received edge representation to eight soft-prompt tokens in LLaVA's embedding space. The frozen LLaVA backbone processes these tokens, and its final hidden representation is passed to a binary classification head.
+
+% EMMI uses a frozen GPT-2 model with 117M parameters as the server-side reasoning backbone and a lightweight trainable projection interface. The received edge representation is mapped to GPT-2 input embeddings through a two-layer MLP, producing eight soft-prompt tokens that are processed by the frozen GPT-2 model. The final hidden state is passed to a binary classification head. %The GPT-2 backbone and modality encoders remain frozen across all compression approaches.
+
+
+\noindent\textbf{Baselines.}
+We compare the proposed compression strategies against an uncompressed representation transfer baseline and standard dimensionality reduction and representation compression methods. The uncompressed baseline directly transmits the original fused multimodal representation and provides a reference for performance without compression. Additional baselines include principal component analysis (PCA)~\cite{hotelling1933analysis}, partitioned PCA (BlockPCA) applying PCA independently to separate blocks of the fused representation, \new{a supervised LDA+PCA hybrid, and variational autoencoder (VAE)~\cite{kingma2013auto}. Since Fisher's linear discriminant analysis (LDA)~\cite{fisher1936use} yields at most $C-1$ discriminant directions for $C$ classes, it provides only a single direction for binary image-text matching and cannot by itself produce a 64-dimensional latent. LDA+PCA therefore combines this Fisher discriminant direction with 63 principal components of the residual orthogonal to it. We additionally report pure LDA with its single discriminant direction (LDA-1, 4B payload).}
+% VAEs and GANs model data distributions for generative reconstruction, making them less suited to compression focused on task-relevant information preservation.
+
+\noindent\textbf{Training Protocol.}
+Training follows a two-stage decoupled protocol. In the first stage, the edge-side compression module is trained independently of the server-side inference module using either task-agnostic or task-aware supervision, depending on the compression strategy. The trained compression module is then used to generate latent representations for the training, validation, and test sets. In the second stage, the server-side projection head and classification head are trained using the cached latent representations, while the edge-side compression module remains frozen. The pretrained vision-language encoders and LLaVA backbone remain frozen throughout all experiments. We use a 72K/5K/5K train/validation/test split, with model selection based on validation loss.
+
+\noindent\textbf{Evaluation Metrics.}
+We evaluate EMMI using four metrics. \textit{Task accuracy} is the percentage of correctly classified image-text pairs on the test set. \textit{Compression ratio} is the ratio between the dimensionality of the original representation and the compressed representation. \textit{Communication payload} is the number of bytes required to transmit the compressed representation between edge and server. \textit{End-to-end latency} is the total inference time including edge-side representation generation, compression, transmission, and server-side inference.
+
+\noindent\textbf{Evaluation Environment.}
+We evaluate EMMI from both machine learning and system perspectives. Accuracy and compression effectiveness experiments, as well as server-side inference latency, are conducted on an NVIDIA Quadro RTX 6000 (24GB) to enable controlled comparison across models and compression approaches. Edge-side computational overhead is evaluated separately using a single CPU thread on an $x86\_64$ compute node, providing a reproducible proxy for resource-constrained execution.
+  
+% We evaluate EMMI from both machine learning and system perspectives. Accuracy and compression effectiveness experiments are conducted on a server-class machine to enable controlled comparison across models and compression approaches. Edge-side computational overhead is evaluated separately in a CPU-based environment to characterize the computational cost and scaling of modality encoding, representation processing, and compression.
+
+% \noindent\textbf{Evaluation Environment.}
+% We evaluate EMMI from both machine learning and system deployment perspectives. Accuracy and compression effectiveness experiments are conducted on a server-class machine to enable controlled comparison across models and compression approaches. Edge deployment overhead is evaluated separately on an NVIDIA Jetson platform to measure the computational cost of modality encoding, representation processing, and compression under resource-constrained conditions.
+
+% \noindent\textbf{Dataset.}
+% We use MS-COCO image-caption pairs~\cite{chen2015microsoft} as a representative vision-language benchmark to showcase EMMI's multimodal representation and compression capabilities. The dataset is used for image-text matching evaluation.
+
+
+% \noindent\textbf{Multimodal Encoders.}
+% We evaluate two vision-language encoders representing different efficiency
+% regimes: CLIP ViT-B/32 and its distilled lightweight variant MobileCLIP2-S0. CLIP ViT-B/32 uses an 87M-parameter image encoder, while MobileCLIP2-S0
+% reduces the encoder size to 11.4M parameters. Both encoders produce 512-dimensional embeddings, enabling a comparison between full-size and efficient vision-language models under communication-efficient compression.
+
+% \noindent\textbf{Server-side Inference.}
+% EMMI uses a frozen GPT-2 model with 117M parameters as the server-side
+% reasoning backbone and a lightweight trainable projection interface. The
+% received edge representation is mapped to GPT-2 input embeddings through a
+% two-layer MLP, producing eight soft-prompt tokens that are processed by the
+% frozen GPT-2 model. The final hidden state is passed to a binary classification
+% head. The GPT-2 backbone and modality encoders remain frozen across all
+% compression approaches.
+
+
+% \noindent\textbf{Compression Configuration.}
+% All evaluated compression approaches target a 64-dimensional latent
+% representation.\textcolor{blue}{different compression level}
+
+% \noindent\textbf{Baselines.}
+% We compare the proposed compression strategies against an uncompressed
+% representation transfer baseline and standard dimensionality reduction and
+% representation compression methods. The uncompressed baseline directly
+% transmits the original fused multimodal representation and represents the
+% upper-bound performance without compression. Additional baselines include
+% principal component analysis (PCA)~\cite{hotelling1933analysis},
+% variational autoencoder (VAE)~\cite{kingma2013auto}, and linear discriminant analysis (LDA)~\cite{fisher1936use}.
+
+% \noindent\textbf{Training Protocol}
+% Training follows a two-stage decoupled protocol. In the first stage, the
+% edge-side compression module is trained independently of the server-side
+% inference module using either task-agnostic or task-aware supervision,
+% depending on the compression strategy. The trained compression module is then used to generate latent representations for the train, validation, and test sets. In the second stage, the server-side projection head and classification head are trained using the cached latent representations, while the edge-side compression module remains frozen. The pretrained vision-language encoders and GPT-2 backbone remain frozen throughout all experiments. We use a 72K/5K/5K train/validation/test split, with model selection based on validation loss.
+
+% \noindent\textbf{Evaluation Metrics.}
+% We evaluate EMMI using four metrics. \textit{Task accuracy} is the percentage of correctly classified image-text pairs on test data. \textit{Compression ratio} is defined as the ratio between the dimensionality of the original representation and the compressed representation. \textit{Communication payload} is the number of bytes required to transmit the compressed representation between edge and server. \textit{End-to-end latency} is the total inference time including edge-side representation generation, compression, transmission, and server-side inference.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\vspace{-5pt}
+\subsection{Results and Discussion}
+\label{sec:results}
+We next present the experimental results and discuss the implications of EMMI's compression strategies for multimodal inference and edge--server efficiency.
+
+\noindent\textbf{Compression Performance. }We first evaluate whether EMMI preserves task-relevant information under aggressive representation compression. All compression methods reduce the fused multimodal representation to a 64-dimensional latent representation, reducing the communication payload from 8,192B to 256B (32$\times$ reduction). We compare conventional representation compression methods against the two proposed EMMI strategies: the \emph{Task-Agnostic Multimodal Autoencoder (TaskAgnosticAE))}, which learns a reusable latent representation without downstream task labels, and the \emph{Task-Aware Supervised Contrastive Autoencoder (TaskAwareAE)}, which incorporates task supervision during training to optimize the compressed representation for the downstream inference task.
+
+\begin{table}[t]
+    % \vspace{-8pt}
+    \centering
+    % Representation compression performance using Match Fusion ($d=64$). All compression methods reduce the communication payload from 8,192,B to 256,B (32$\times$ reduction).}
+    \begin{tabular}{lccc}
+        \toprule
+        \textbf{Method} & \textbf{Supervision} & \textbf{CLIP} & \textbf{MobileCLIP} \\
+        \midrule
+        No Compression & --- & 97.92 & 98.41 \\
+        \midrule
+        \multicolumn{4}{c}{\textit{Conventional Compression}} \\
+        PCA      & -   & 96.88 & 57.35 \\
+        AE       & -   & 93.40 & 52.01 \\
+        VAE      & -   & 96.75 & 69.87 \\
+        BlockPCA & -   & 97.12 & 97.85 \\
+        \new{LDA+PCA} & Labels & 97.78 & 98.33 \\
+        \new{LDA-1 (4B)} & \new{Labels} & \new{TBD} & \new{TBD} \\
+        \midrule
+        \multicolumn{4}{c}{\textit{Proposed EMMI Compression}} \\
+        TaskAgnosticAE & Pairs & 94.09 & 90.30 \\
+        \textbf{TaskAwareAE} & Labels & \textbf{98.08} & \textbf{98.32} \\
+        \bottomrule
+    \end{tabular}
+    \vspace{5pt}
+    % \caption{Task performance after 32$\times$ representation compression ($d=64$).}
+    \caption{Task performance after 32$\times$ compression ($d=64$)\new{; LDA-1 uses $d=1$}.}
+    \label{tab:compression}
+    \vspace{-25pt}
+\end{table}
+
+
+\begin{figure*}[!t]
+    \centering
+    \includegraphics[width=\textwidth]{Figure/fig_end_to_end_1.png}
+    % \caption{Estimated end-to-end latency breakdown under a representative bandwidth-constrained IoT scenario (0.1~Mbps) for MobileCLIP2-S0. EMMI reduces the dominant communication component from 655.4~ms to 20.5~ms while adding only 0.641~ms of compression overhead, shifting the latency bottleneck from communication toward computation and yielding an estimated 3.4$\times$ reduction in end-to-end latency.}
+    \vspace{-8pt}
+    \caption{Estimated end-to-end latency breakdown for MobileCLIP2-S0 under a bandwidth-constrained IoT scenario (0.1~Mbps).}
+    \label{fig:end_to_end}
+    % \vspace{-10pt}
+\end{figure*}
+
+Table~\ref{tab:compression} shows that compression performance varies substantially across representations and compression objectives. For CLIP, several conventional methods retain high task performance, whereas MobileCLIP is much more sensitive to the choice of compression method: PCA, AE, and VAE reduce accuracy by 41.06, 46.4, and 28.5 percentage points, respectively, while BlockPCA and \new{LDA+PCA} remain near the uncompressed baseline. \new{Notably, LDA+PCA consists of a single Fisher discriminant direction plus 63 principal components, whereas PCA uses 64 principal components; yet LDA+PCA raises MobileCLIP accuracy from 57.35\% to 98.33\%. This indicates that the task-relevant information for binary matching is concentrated in very few dimensions, which LDA-1 isolates directly.} This variation indicates that the effectiveness of a fixed compression level depends strongly on the underlying representation and compression objective, highlighting the challenge of preserving task-relevant information across different multimodal representations.
+
+
+
+% The EMMI results show that learned compression can preserve task-relevant information across different multimodal representations. The \emph{TaskAgnosticAE} achieves 94.09\% accuracy for CLIP and 90.30\% for MobileCLIP without using task labels during training, enabling a reusable compressed representation across downstream applications. The \emph{TaskAwareAE} incorporates task supervision through supervised contrastive learning and achieves 98.08\% accuracy for CLIP and 98.32\% for MobileCLIP, matching the uncompressed baselines within 0.16 percentage points while reducing the communication payload by 32$\times$. Notably, TaskAwareAE provides its largest advantage on MobileCLIP, where several generic compression methods suffer substantial degradation.
+
+% Overall, these results indicate that aggressive representation compression is not determined solely by dimensionality reduction. The compression objective must account for the structure and task relevance of the multimodal representation, particularly for compact encoders where generic compression can discard information critical to downstream inference.
+
+The EMMI results show that learned compression can preserve task-relevant information across different multimodal representations. The TaskAgnosticAE achieves 94.09\% accuracy for CLIP and 90.30\% for MobileCLIP without using task labels during training, enabling a reusable compressed representation across downstream applications. However, BlockPCA---a closed-form method that also requires no task labels and no training---achieves 97.12\% for CLIP and 97.85\% for MobileCLIP, indicating that unsupervised, structure-aware compression can outperform TaskAgnosticAE on this task. The TaskAwareAE incorporates task supervision through supervised contrastive learning and achieves 98.08\% accuracy for CLIP and 98.32\% for MobileCLIP, matching the uncompressed baselines within 0.16 percentage points while reducing the communication payload by 32$\times$. Notably, TaskAwareAE and \new{LDA+PCA}---a closed-form supervised baseline achieving 97.78\%/98.33\%---both substantially outperform generic compression methods (PCA, AE, and VAE) on MobileCLIP, where these methods suffer substantial degradation.
+
+Overall, these results indicate that aggressive representation compression is not determined solely by dimensionality reduction. The compression objective should account for the structure and task relevance of the multimodal representation, particularly for compact encoders where generic compression can discard information critical to downstream inference.
+
+
+
+\noindent\textbf{Representation and Communication Efficiency. }We next evaluate the system-level impact of EMMI's representation-centric design, focusing on representation-processing overhead, communication cost, and end-to-end latency. All edge-side latency measurements are wall-clock measurements over 200 runs with 30 warm-up iterations using a single CPU thread on an $x86\_64$ compute node, providing a reproducible proxy for resource-constrained execution.
+
+Figure~\ref{fig:end_to_end} illustrates the resulting system-level effect under a representative bandwidth-constrained IoT scenario (0.1Mbps). Without compression, network transmission is the dominant component of end-to-end latency. EMMI reduces the transmitted representation from 8,192B to 256B, reducing transmission latency from 655.4ms to 20.5ms while adding only $0.641$ms of compression overhead. Consequently, under this IoT bandwidth condition, the dominant bottleneck shifts away from communication toward computation, reducing the estimated end-to-end latency from approximately 903ms to 269ms, a 3.4$\times$ improvement.
+
+
+
+% PCA-64 - 96.88 57.35
+% AE-64 - 93.40 52.01
+% VAE-64 - 96.75 69.87
+% BlockPCA-64 - 97.12 97.85
+% LDA-64 Labels 97.78 98.33
+% Proposed EMMI Compression
+% TaskAgnosticAE Pairs 94.09 90.30
+% TaskAwareAE 
+% \vspace{-5pt}
+\begin{table}[h]
+    \centering
+    \begin{tabular}{lc}
+        \toprule
+        Component & Latency (ms) \\
+        \midrule
+        Cross-modal fusion (2048-dim) & $0.013 \pm 0.000$ \\
+        \hline
+        PCA & $0.011 \pm 0.001$ \\
+        AE & $0.577 \pm 0.004$\\
+        VAE & $0.187 \pm 0.003$\\
+        BlockPCA & $0.014 \pm 0.001$ \\
+        \new{LDA+PCA} & $0.035 \pm 0.001$\\
+        TaskAgnosticAE / TaskAwareAE & $0.641 \pm 0.005$ \\
+        \bottomrule
+    \end{tabular}
+    % \vspace{1pt}
+    % \caption{Representation-processing latency: single CPU thread, mean $\pm$ std (ms).}
+    \vspace{5pt}
+    \caption{Representation-processing latency (ms), mean $\pm$ std.}
+    
+    \label{tab:compression_latency}
+% \vspace{-18pt}
+    
+\end{table}
+
+Table~\ref{tab:compression_latency} shows that representation processing adds negligible edge-side overhead. Cross-modal fusion requires only $0.013$ms, while all evaluated compression methods require less than $1$ms, with AE-based compression requiring the most, at $0.641$ms. Thus, EMMI does not introduce a new computational bottleneck at the edge. For comparison, modality encoding accounts for over 99\% of edge-side computation, making the sub-millisecond representation-processing overhead negligible in the overall edge pipeline.
+
+The extent of this benefit depends on network bandwidth. Table~\ref{tab:latency_tx} quantifies transmission latency for different representation sizes across representative network conditions. At 0.1Mbps, the 32$\times$ payload reduction saves approximately 635ms per inference. The corresponding savings decrease to 6.4ms at 10Mbps LTE, 1.26ms at 50Mbps WiFi, and 0.68ms at 100Mbps 5G.
+
+% \vspace{-5pt}
+\begin{table}[h]
+    \centering
+    % \resizebox{\columnwidth}{!}{
+        \begin{tabular}{lcccc}
+        \toprule
+        Payload & IoT & LTE & WiFi & 5G \\
+        & 0.1Mbps & 10Mbps & 50Mbps & 100Mbps \\
+        \midrule
+        Uncompressed (8192B) &
+        655.4 & 6.6 & 1.3 & 0.7 \\
+        % Concat, uncompressed (4,096,B) &
+        % 327.7 & 3.3 & 0.7 & 0.3 \\
+        % Mean, uncompressed (2,048,B) &
+        % 163.8 & 1.6 & 0.3 & 0.2 \\
+        \textbf{Compressed, 64-dim (256B)} &
+        \textbf{20.5} & \textbf{0.2} & \textbf{0.04} & \textbf{0.02} \\
+        \bottomrule
+        \end{tabular}
+    % }
+        % \caption{Transmission latency (ms) computed analytically from payload size and representative link bandwidth.}
+        \caption{Transmission latency across representative link bandwidths.}
+        \label{tab:latency_tx}  
+        % \vspace{-18pt}
+\end{table}
+
+These results reveal a clear operating regime for representation-centric edge--server inference. When communication is the bottleneck, EMMI converts a large communication cost into a negligible compression cost, substantially reducing end-to-end latency without degrading task performance. As bandwidth increases, transmission becomes less significant and the latency advantage correspondingly diminishes; compression then primarily provides communication savings and a compact interface between edge and server. This demonstrates that EMMI's benefit is not simply smaller representations, but the ability to shift the system away from communication-bound inference while preserving the information required for downstream reasoning.
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+% \clearpage
+% \noindent\textbf{Representation and Communication Efficiency. }We next evaluate the system-level efficiency of EMMI by examining edge-side processing overhead, communication cost, and end-to-end inference latency. All latency measurements are wall-clock measurements over 200 runs with 30 warm-up iterations using a single CPU thread on an Intel $x86_64$ compute node, providing a reproducible proxy for resource-constrained execution.
+
+% \begin{figure*}[t]
+%     \centering
+%     \includegraphics[width=2\columnwidth]{Figure/fig_end_to_end.png}
+%     \caption{Estimated end-to-end latency (MobileCLIP2-S0; CLIP ViT-B/32 is
+%     nearly identical) under IoT bandwidth (0.1~Mbps), combining measured
+%     edge/server latency with transmission time (Eq.~2): $\approx$1024~ms
+%     $\rightarrow$ $\approx$389~ms, a 3.4$\times$ reduction driven mainly by
+%     lower transmission time. Speedup shrinks at higher bandwidth
+%     (Table~\ref{tab:latency_tx}). (*) Compression (0.641~ms) too small to
+%     render at this scale.}
+%     \label{fig:end_to_end}
+%     \vspace{-8pt}
+% \end{figure*}
+
+% Figure~\ref{fig:end_to_end} shows the estimated end-to-end latency breakdown under bandwidth-constrained IoT communication (0.1Mbps). The edge-side computation is dominated by multimodal encoding, while fusion and compression contribute less than 1ms. In contrast, transmission accounts for the largest reduction: compressing the representation from 8,192,B to 256,B reduces transmission latency from 655.4ms to 20.5ms. Together with the measured server-side inference time, this reduces the estimated end-to-end latency from approximately 1,024ms to 389ms, corresponding to a 3.4$\times$ speedup. Thus, the primary latency benefit of EMMI comes from reducing communication rather than reducing computation.
+% Figure~\ref{fig} shows the estimated end-to-end latency breakdown under bandwidth-constrained IoT communication (0.1Mbps). Edge-side computation is dominated by multimodal encoding, while fusion and compression contribute less than 1ms. The dominant reduction comes from communication: compressing the representation from 8,192,B to 256,B reduces transmission latency from 655.4ms to 20.5ms. Together with server-side inference, this yields an estimated 3.4$\times$ reduction in end-to-end latency, from approximately 1,024ms to 389ms.
+
+% % Table~\ref{tab:latency_edge} shows that multimodal encoding dominates edge-side computation. CLIP and MobileCLIP require 215.3 ms and 212.4 ms, respectively, for image and text encoding, whereas fusion and compression each add less than 1 ms. The proposed AE-based compression requires only 0.641 ms, indicating that the compression choice has negligible impact on edge computation latency.
+
+% \begin{table}[h]
+% \centering
+% \caption{Edge-side and server-side latency: single CPU thread, mean $\pm$ std (ms).}
+% \label{tab:latency_edge}
+%     \begin{tabular}{lcc}
+%     \toprule
+%     Component & CLIP ViT-B/32 & MobileCLIP2-S0 \\
+%     \midrule
+%     Image encoder & $133.0 \pm 4.7$ & $139.1 \pm 1.5$ \\
+%     Text encoder & $81.2 \pm 1.8$ & $74.6 \pm 3.1$ \\
+%     \textbf{Both encoders} & $\mathbf{215.3 \pm 6.6}$ &
+%     $\mathbf{212.4 \pm 3.4}$ \\
+%     \midrule
+%     Match fusion (2048-dim) & \multicolumn{2}{c}{$0.013 \pm 0.000$} \\
+%     PCA-64 encoder (2048$\rightarrow$64) & \multicolumn{2}{c}{$0.011 \pm 0.001$} \\
+%     BlockPCA-64 encoder & \multicolumn{2}{c}{$0.014 \pm 0.001$} \\
+%     AE-64 / ContrastiveAE-64 encoder & \multicolumn{2}{c}{$0.641 \pm 0.005$} \\
+%     \midrule
+%     Server: GPT-2 inference & \multicolumn{2}{c}{$156.2 \pm 3.0$} \\
+%     \bottomrule
+%     \end{tabular}
+% \end{table}
+
+% % The primary efficiency gain therefore comes from communication rather than edge computation. EMMI reduces the transmitted representation from 8,192,B to 256,B, achieving a 32$\times$ reduction in payload. 
+% Table~\ref{tab:latency_tx} shows that this reduction has the greatest impact under bandwidth-constrained communication. At 0.1Mbps, transmission latency decreases from 655.4ms to 20.5ms, saving approximately 635ms per query.
+
+
+% \begin{table}[h]
+% \centering
+% \caption{Transmission latency (ms) computed from payload size and link bandwidth.}
+% \label{tab:latency_tx}
+% \begin{tabular}{lcccc}
+% \toprule
+% Payload & IoT & LTE & WiFi & 5G \\
+% & 0.1Mbps & 10Mbps & 50Mbps & 100Mbps \\
+% \midrule
+% Match, uncompressed (8,192,B) &
+% 655.4 & 6.6 & 1.3 & 0.7 \\
+% Concat, uncompressed (4,096,B) &
+% 327.7 & 3.3 & 0.7 & 0.3 \\
+% Mean, uncompressed (2,048,B) &
+% 163.8 & 1.6 & 0.3 & 0.2 \\
+% \textbf{Compressed, 64-dim (256,B)} &
+% \textbf{20.5} & \textbf{0.2} & \textbf{0.04} & \textbf{0.02} \\
+% \bottomrule
+% \end{tabular}
+% \end{table}
+
+% Figure~\ref{fig:latency_breakdown} provides a complementary view of the latency at 0.1Mbps. Edge-side computation is dominated by modality encoding, while EMMI's fusion and compression add only 0.65ms. In contrast, representation compression substantially reduces the network component, illustrating that EMMI's primary latency benefit comes from replacing transmission of the high-dimensional multimodal representation with a compact latent.
+
+
+
+% Using the measured edge-side, communication, and server-side components, the resulting latency is approximately 1,027ms for uncompressed transmission and 393ms for the compressed EMMI pipeline. These component-level estimates closely match the independently measured end-to-end values of approximately 1,024ms and 389ms, respectively, yielding a 3.4$\times$ reduction in end-to-end latency while maintaining near-baseline task performance.
+
+% At higher-bandwidth links such as WiFi and 5G, transmission latency becomes negligible, and compression therefore provides limited additional latency benefit. In these regimes, its primary benefit shifts from latency reduction to communication efficiency and preservation of task performance.
+
+
+% % #Compression Performance Under Fixed Latent Dimension. }
+% % \noindent\textbf{Compression Performance. }We first evaluate whether EMMI can preserve information under aggressive representation compression. All evaluated methods compress the fused multimodal representation to a 64-dimensional latent representation, reducing the communication payload from 8,192\,B to 256\,B (32$\times$ reduction). We compare conventional representation compression methods against the two proposed EMMI compression strategies: the \emph{Task-Agnostic Multimodal Autoencoder (CrossModalAE)}, which learns a reusable latent representation without downstream task labels, and the
+% % \emph{Task-Aware Supervised Contrastive Autoencoder (ContrastiveAE)}, which incorporates task supervision during training to optimize the compressed representation for the downstream inference task.
+
+% % \begin{table}[t]
+% %     \vspace{-8pt}
+% %     \centering
+% %     \caption{Representation compression performance using Match Fusion($d=64$). All compressed methods reduce the communication payload from 8,192\,B to 256\,B (32$\times$ reduction).
+% %     Task-Agnostic Multimodal Autoencoder (CrossModalAE), Task-Aware Supervised Contrastive Autoencoder (ContrastiveAE}
+% %     \label{tab:compression}
+% %     \begin{tabular}{lccc}
+% %         \toprule
+% %         \textbf{Method} & \textbf{Supervision} & \textbf{CLIP} & \textbf{MobileCLIP} \\
+% %         \midrule
+% %         No Compression & --- & 97.92 & 98.41 \\
+% %         \midrule
+% %         \multicolumn{4}{c}{\textit{Conventional Compression}} \\
+% %         PCA-64      & -   & 96.88 & 57.35 \\
+% %         AE-64       & -   & 93.40 & 52.01 \\
+% %         VAE-64      & -   & 96.75 & 69.87 \\
+% %         BlockPCA-64 & -   & 97.12 & 97.85 \\
+% %         LDA-64      & Labels & 97.78 & 98.33 \\
+% %         \midrule
+% %         \multicolumn{4}{c}{\textit{Proposed EMMI Compression}} \\
+% %         CrossModalAE
+% %         & Pairs & 94.09 & 90.30 \\
+% %         \textbf{ContrastiveAE}
+% %         & Labels & \textbf{98.08} & \textbf{98.32} \\
+% %         \bottomrule
+% %     \end{tabular}
+% %     \vspace{-10pt}
+% % \end{table}
+
+% % Table~\ref{tab:compression} shows that conventional compression methods largely preserve the performance of CLIP representations, with most methods remaining within one percentage point of the uncompressed baseline. This suggests that the CLIP representation contains sufficient redundancy for standard dimensionality reduction techniques to retain task-relevant information after compression.
+
+% % In contrast, MobileCLIP exhibits markedly different behavior.
+% % Reconstruction-based methods, including PCA, AE, and VAE, experience
+% % substantial performance degradation after compression, whereas BlockPCA and LDA remain effective. These results indicate that compression effectiveness depends not only on the compression algorithm but also on the structure of the underlying multimodal representation.
+
+% % The proposed EMMI compression strategies provide two complementary operating points. The \emph{Task-Agnostic Multimodal Autoencoder (CrossModalAE)} achieves 94.09\% accuracy for CLIP and 90.30\% for MobileCLIP without using task labels during training, enabling a reusable compressed representation that can be shared across different downstream applications. The \emph{Task-Aware Supervised Contrastive Autoencoder (ContrastiveAE)} leverages task supervision during training and achieves 98.08\% accuracy for CLIP and 98.32\% for MobileCLIP, effectively matching the performance of the
+% % uncompressed representations despite reducing the communication payload by 32$\times$.
+
+% % Overall, the results demonstrate that the proposed compression objectives provide two complementary deployment options: a task-agnostic formulation that learns reusable multimodal representations without task supervision, and a task-aware formulation that preserves nearly all task-relevant information while achieving substantial communication reduction.
+
+
+% % \noindent\textbf{Representation and Communication Efficiency. }We next evaluate the system-level efficiency of EMMI by measuring edge-side processing overhead, communication cost, and end-to-end inference latency. All latency measurements are wall-clock measurements over 200 runs with 30 warm-up iterations using a single CPU thread.
+
+% % Table~\ref{tab:latency_edge} shows that modality encoding dominates the edge-side computation cost, requiring 215.3 ms for CLIP and 212.4 ms for MobileCLIP. In comparison, cross-modal processing and compression add only 0.013 ms and 0.641 ms, respectively. Thus, EMMI introduces minimal processing overhead beyond the underlying multimodal encoders while producing a compact representation for communication.
+
+% % \begin{figure*}[t]
+% %     \centering
+% %     \includegraphics[width=0.9\linewidth]{Figure/fig_edge_latency_stacked_2col.png}
+% %     \caption{Edge-side latency breakdown per encoder, stacked by pipeline stage.
+% %     Encoding dominates (\textgreater 99.6\% of total); cross-modal processing and
+% %     compression add \textless 0.7~ms combined. (*) too small to render at this
+% %     scale --- see inline note.}
+% %     \label{fig:edge_latency_stacked}
+% % \end{figure*}
+
+% % \begin{table}[t]
+% %     \vspace{-8pt}
+% %     \centering
+% %     \caption{Edge-side representation processing latency: single CPU thread, mean $\pm$ std (ms).}
+% %     \label{tab:latency_edge}
+% %         \begin{tabular}{lcc}
+% %         \toprule
+% %         Component & CLIP ViT-B/32 & MobileCLIP2-S0 \\
+% %         \midrule
+% %         Image encoder & $133.0 \pm 4.7$ & $139.1 \pm 1.5$ \\
+% %         Text encoder & $81.2 \pm 1.8$ & $74.6 \pm 3.1$ \\
+% %         \textbf{Both encoders} & $\mathbf{215.3 \pm 6.6}$ &
+% %         $\mathbf{212.4 \pm 3.4}$ \\
+% %         \midrule
+% %         Cross-modal processing & \multicolumn{2}{c}{$0.013 \pm 0.000$} \\
+% %         TaskAwareAE compression & \multicolumn{2}{c}{$0.641 \pm 0.005$} \\
+% %         \bottomrule
+% %         \end{tabular}
+% %     \vspace{-8pt}
+% % \end{table}
+
+% % The primary system-level benefit of EMMI comes from reducing the amount of multimodal information transmitted between edge and server. The compressed representation reduces the payload from 8,192,B to 256,B, achieving a 32$\times$ reduction. Under bandwidth-limited IoT communication at 0.1 Mbps, this reduces transmission latency from 655.4 ms to 20.5 ms, corresponding to a 31.97$\times$ reduction in transmission latency. Figure~\ref{fig:latency_breakdown} illustrates that this communication reduction is achieved with negligible additional edge-side processing: the encoders account for nearly all edge computation, while cross-modal processing and compression contribute only a small fraction of the total.
+
+% % Combining the measured edge-side processing and communication savings with server-side inference, EMMI reduces the estimated end-to-end latency from approximately 1024 ms to 389 ms, achieving a 3.4$\times$ speedup while maintaining near-baseline task performance. Overall, these results show that EMMI's compact representation substantially reduces communication and end-to-end latency under bandwidth-constrained edge environments without introducing significant edge-side processing overhead.
+
+
+% % \noindent\textbf{Representation and Communication Efficiency. }We evaluate the system-level efficiency of EMMI by measuring (i) the
+% % overhead introduced by edge-side representation processing and (ii) the
+% % communication reduction achieved through latent compression. All latency
+% % measurements are wall-clock measurements using a single CPU thread over
+% % 200 runs with 30 warm-up iterations.
+
+% % Table~\ref{tab:latency_edge} shows that modality encoding dominates the
+% % edge-side computation cost, requiring 215.3 ms for CLIP and 212.4 ms for
+% % MobileCLIP. In contrast, the proposed cross-modal alignment and latent
+% % compression introduce negligible overhead, requiring 0.013 ms and 0.641 ms,
+% % respectively. These results indicate that EMMI adds minimal processing cost
+% % while creating a compact communication interface between edge and server.
+
+% % \begin{table}[h]
+% %     \vspace{-8pt}
+
+% % \centering
+% % \caption{Edge-side representation processing latency: single CPU thread,
+% % mean $\pm$ std (ms).}
+% % \label{tab:latency_edge}
+% % \begin{tabular}{lcc}
+% % \toprule
+% % Component & CLIP ViT-B/32 & MobileCLIP2-S0 \\
+% % \midrule
+% % Image encoder & $133.0 \pm 4.7$ & $139.1 \pm 1.5$ \\
+% % Text encoder & $81.2 \pm 1.8$ & $74.6 \pm 3.1$ \\
+% % \textbf{Both encoders} & $\mathbf{215.3 \pm 6.6}$ &
+% % $\mathbf{212.4 \pm 3.4}$ \\
+% % \midrule
+% % Match fusion & \multicolumn{2}{c}{$0.013 \pm 0.000$} \\
+% % ContrastiveAE compression & \multicolumn{2}{c}{$0.641 \pm 0.005$} \\
+% % \bottomrule
+% % \end{tabular}
+% %     \vspace{-8pt}
+% % \end{table}
+
+% % The primary benefit of EMMI is reducing the amount of multimodal
+% % information transferred between edge and server resources. The proposed
+% % latent compression reduces the fused representation size from 8,192 B to
+% % 256 B, achieving a 32$\times$ reduction in communication payload. As shown
+% % in Table~\ref{tab:latency_tx}, this reduces transmission latency from
+% % 655.4 ms to 20.5 ms under bandwidth-limited IoT communication (0.1 Mbps),
+% % saving approximately 635 ms per inference request.
+
+% % \begin{table}[h]
+% %     \vspace{-8pt}
+% %     \centering
+% %     \caption{Transmission latency under different network conditions.}
+% %     \label{tab:latency_tx}
+% %     \resizebox{\columnwidth}{!}{
+% %     \begin{tabular}{lcccc}
+% %         \toprule
+% %         Representation & IoT & LTE & WiFi & 5G \\
+% %         & 0.1 Mbps & 10 Mbps & 50 Mbps & 100 Mbps \\
+% %         \midrule
+% %         Fused representation (8,192 B) &
+% %         655.4 & 6.6 & 1.3 & 0.7 \\
+% %         \textbf{Compressed latent (256 B)} &
+% %         \textbf{20.5} & \textbf{0.2} & \textbf{0.04} & \textbf{0.02} \\
+% %         \bottomrule
+% %     \end{tabular}
+% %     }
+% %     \vspace{-8pt}
+% % \end{table}
+
+% % Combining the communication reduction with server-side inference,
+% % EMMI reduces the estimated end-to-end latency from approximately 1024 ms
+% % to 389 ms, achieving a 3.4$\times$ speedup without degrading task
+% % performance. These results demonstrate that learning a compact multimodal
+% % communication representation is critical for enabling MLLM inference in
+% % bandwidth-constrained edge environments.
+% \vspace{-3pt}
+\section{Conclusion}
+\label{sec:conclusion}
+% \vspace{-3pt}
+This paper presented EMMI, an edge--server framework for MLLM inference under resource and communication constraints. EMMI performs modality-specific encoding, cross-modal fusion, and learned compression at the edge, transmitting compact representations for server-side reasoning. By shifting the communication boundary from raw inputs and intermediate features to compressed representations, EMMI reduces communication overhead while preserving task-relevant information. The task-aware compression strategy uses downstream task supervision to preserve task-relevant information, maintaining performance within 0.16 percentage points of the uncompressed baselines while reducing the communication payload by 32$\times$. Under bandwidth-constrained IoT conditions, this reduction yields a 3.4$\times$ improvement in estimated end-to-end latency. These results demonstrate the importance of jointly designing multimodal representations and compression for efficient edge MLLM inference. Future work will evaluate EMMI on edge hardware, extend it to more complex modalities and heterogeneous devices, and address scenarios with non-aligned modality encoders.
+
+
+% \section{Conclusion}
+% \label{sec:conclusion}
+
+% This paper presented EMMI, an edge--server multimodal intelligence framework for enabling MLLM inference under edge resource and communication constraints. EMMI introduces a representation-centric architecture that performs modality-specific encoding, cross-modal alignment, and learned representation compression at the edge before transmitting compact multimodal representations for server-side MLLM reasoning. By shifting the communication boundary from raw inputs and intermediate features to learned multimodal representations, EMMI reduces communication overhead while maintaining task-relevant information for downstream inference. Evaluation results demonstrate that effective edge MLLM deployment depends not only on compression but also on constructing a suitable multimodal representation before compression. The proposed Match Fusion strategy captures cross-modal interactions, while task-aware contrastive compression achieves near-lossless performance with a 32$\times$ reduction in communication payload. These results highlight the importance of jointly optimizing multimodal representation generation and compression for efficient edge MLLM systems. Future work will explore EMMI with more complex modalities, deployment across heterogeneous edge devices, and scenarios involving non-aligned modality encoders.
+
+
+
+%To evaluate the impact of edge-side multimodal representation generation and compression, EMMI uses a frozen GPT-2 model with 117M parameters as the
+% server-side reasoning backbone together with a lightweight trainable interface. The received edge representation is mapped to GPT-2 input embeddings through a two-layer MLP consisting of Linear($d$,768), GELU activation, and Linear(768,$8 \times 768$), producing eight soft-prompt tokens. These embeddings are concatenated with the input prompt and processed by the frozen GPT-2 model. The final hidden state is passed to a binary classification head implemented as Linear(768,1). This design isolates the contribution of the edge-side representation pipeline
+% by keeping the server-side language model fixed across all compression
+% approaches.
+
+
+% \subsection{Impact of Cross-Modal Alignment}
+
+% We next evaluate the impact of the multimodal representation construction stage before compression. Table~\ref{tab:fusion} compares mean fusion, concatenation, and Match Fusion without compression.
+
+% Mean fusion provides a simple aggregation baseline, while concatenation preserves modality-specific information without explicitly modeling cross-modal relationships. Match Fusion additionally introduces interaction features through element-wise difference and multiplication, allowing the representation to encode relationships between modalities.
+
+% Match Fusion consistently improves performance across both encoders. For CLIP ViT-B/32, Match Fusion improves test accuracy from 96.87\% with concatenation to 97.98\%. The improvement is more significant for MobileCLIP2-S0, increasing accuracy from 96.05\% to 98.32\%. These results indicate that constructing a more informative multimodal representation before compression improves the robustness of the edge-side representation pipeline.
+
+% \begin{table}[t]
+%     \centering
+%     \caption{Accuracy (\%) by encoder and fusion. No compression. 3 seeds.}
+%     \label{tab:fusion}
+%     \begin{tabular}{llcc}
+%         \toprule
+%         Encoder & Fusion & Val (\%) & Test (\%) \\
+%         \midrule
+%         CLIP ViT-B/32   & mean   & 94.45 & 94.19 \\
+%         CLIP ViT-B/32   & concat & 96.77 & 96.87 \\
+%         CLIP ViT-B/32   & match  & 97.99 & 97.98 \\
+%         \midrule
+%         MobileCLIP2-S0  & mean   & 93.10 & 92.79 \\
+%         MobileCLIP2-S0  & concat & 95.96 & 96.05 \\
+%         MobileCLIP2-S0  & match  & \textbf{98.51} & \textbf{98.32} \\
+%         \bottomrule
+%     \end{tabular}
+% \end{table}
+
+% \subsection{Task-Agnostic and Task-Aware Compression}
+
+% The two EMMI compression objectives provide different trade-offs depending on the availability of downstream supervision. CrossModalAE learns a task-independent latent representation using only multimodal information, making it suitable when task labels are unavailable or when a reusable representation is desired. ContrastiveAE incorporates task supervision during training to optimize the latent space for the target inference objective.
+
+% The results show that supervised representation learning provides additional benefits when downstream labels are available. ContrastiveAE achieves the best overall accuracy among the evaluated compression approaches while maintaining the same lightweight deployment pipeline. At the same time, CrossModalAE provides a flexible alternative that does not require task-specific training
+% and still preserves substantially more information than conventional
+% compression methods.
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% \clearpage
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+% \textbf{\href{https://acm-ieee-sec.org/2026/interact_EdgeIntelligence.php\#submission}{Workshop Link}}
+
+% The server receives the compact representation transmitted by edge devices and transforms it into an MLLM-compatible representation. Depending on the deployment configuration, the received representation can be optionally decompressed before projection:
+% \vspace{-5pt}
+% \begin{equation}
+% \hat{f}_i^t = g_{\phi}^{-1}(z_i^t),
+% \end{equation}
+% % \vspace{-15pt}
+
+% \noindent where $g_{\phi}^{-1}(\cdot)$ denotes the server-side decompression module and
+% $\hat{f}_i^t$ denotes the recovered multimodal representation. 
+
+% Alternatively,
+% the received representation can be directly projected without decompression.
+% The projection module maps the resulting representation into the MLLM
+% embedding space:
+% \vspace{-5pt}
+% \begin{equation}
+% u_i^t=p_{\psi}(\hat{f}_i^t),
+% \end{equation}
+% \vspace{-15pt}
+
+% \noindent where $p_{\psi}(\cdot)$ represents the server-side projection module and
+% $u_i^t$ denotes the MLLM-compatible representation used for reasoning. This
+% enables high-capacity MLLM inference without requiring access to the original
+% sensor observations or intermediate modality-specific features.\\
+
+
+% \textcolor{red}{decoupli}
+% \textit{Second}, the representation-based interface decouples edge-side processing from
+% server-side reasoning. Edge devices can independently update their local
+% encoders or compression modules, while server-side MLLM models can be upgraded
+% without modifying edge components. This separation supports flexible
+% deployment across heterogeneous edge environments with different hardware
+% capabilities and update cycles.
+
+
+
+% \subsubsection{Server-side MLLM Reasoning}
+
+% Upon receiving the latent representation $z$, the server performs latent
+% processing and projection to obtain an MLLM-compatible representation. A
+% server-side projection module maps the received representation into the MLLM
+% embedding space, enabling high-capacity multimodal reasoning without requiring
+% access to the original sensor streams or intermediate modality-specific
+% features.
+
+% The fixed-dimensional latent interface also enables efficient multi-device
+% deployment. Since every edge device communicates using an identical
+% representation format, latent vectors from concurrent devices can be directly
+% aggregated into batches for server-side processing. This avoids additional
+% dimensional alignment or variable-length representation handling and allows
+% the computational cost of MLLM inference to be amortized across multiple edge
+% requests, improving overall system scalability and resource efficiency.
+
+% Furthermore, EMMI decouples edge-side representation generation from
+% server-side reasoning. Edge devices can independently update their encoders or
+% compression modules, while server-side MLLM models can be upgraded without
+% requiring modifications to the edge pipeline. This separation enables flexible
+% deployment across heterogeneous edge environments with different hardware
+% capabilities and update cycles.
+
+% By transmitting compact multimodal representations rather than raw sensor
+% streams, EMMI also improves data privacy by reducing direct exposure of
+% sensitive observations during edge--server communication. Although the
+% transmitted representations are optimized for downstream reasoning, raw
+% sensor content remains local to the edge device, providing an additional
+% layer of protection for distributed multimodal intelligence applications.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+% \subsection{Limits of On-Device Deployment and Split Inference}
+% A natural first response to the edge deployment challenge is to reduce model size through
+% hardware acceleration or model compression. Dedicated accelerators such as NPUs, FPGAs, and
+% NPU-PIM hybrids~\cite{p3llm,motoyama2024iedm} target the memory-bandwidth bottleneck of
+% transformer inference through near-data compute, while activation-aware quantization methods
+% such as AWQ~\cite{lin2024awq} enable 4-bit mixed-precision execution on commodity edge GPUs
+% with negligible accuracy loss. Knowledge distillation approaches~\cite{yao2024gkt,yao2025efficient}
+% offer a complementary route, producing compact edge-deployable MLLMs by transferring
+% capability from large server-side models. Despite these advances, the fundamental capacity
+% gap between modern MLLMs and fully constrained edge platforms remains: processing a single
+% image-text query with LLaVA-1.5 requires approximately 18.2 TFLOPs and 41.6 GB of memory,
+% far exceeding the 1.3 TFLOPs and 8 GB available on platforms such as the NVIDIA Jetson TX2.
+% On-device optimization alone therefore cannot support full MLLM inference on the most
+% constrained edge devices.
+
+% This motivates edge-server collaborative inference, where computation is distributed across
+% edge and server resources. Prior work has demonstrated, however, that na\"{i}ve layer-wise
+% splitting increases end-to-end latency by $2.35\times$ compared to server-only execution due
+% to the per-token communication overhead inherent in autoregressive
+% generation~\cite{park2025specedge}. Approaches such as EdgeShard~\cite{zhang2025edgeshard},
+% Splitwise~\cite{younesi2025splitwise}, and adaptive layer splitting~\cite{chen2025adaptivesplit}
+% address this through collaborative layer partitioning and dynamic cut-point selection, but
+% are designed exclusively for single-modality text pipelines and do not consider the
+% additional challenge of encoding and aligning heterogeneous sensor streams before
+% transmission.
+% {\em These limitations---the capacity ceiling of on-device optimization and the communication
+% overhead of layer-wise splitting---jointly motivate EMMI's design, which performs lightweight
+% multimodal encoding and cross-modal alignment at the edge and transmits a single fixed-size
+% latent vector, avoiding both full on-device MLLM execution and per-token cross-boundary
+% communication.}
+
+% \subsection{Task-Oriented Feature Compression for Multimodal Models}
+
+% A growing body of work applies task-oriented communication principles to reduce transmission
+% overhead in multimodal inference pipelines, compressing features to retain only task-relevant
+% information rather than optimizing for pixel-accurate reconstruction.
+% Yuan et al.~\cite{yuan2025tofc} propose a task-oriented feature compression (TOFC) method
+% for large multimodal model inference in a device-edge co-inference framework. TOFC employs
+% density-peaks clustering to merge visual features, reducing the number of transmitted visual
+% tokens to only 1.1\%--4.4\% of the original count, and applies a learnable entropy model
+% with hyperprior to further compress the merged features. Crucially, TOFC treats modalities
+% independently: the textual instruction is transmitted raw to the server, and cross-modal
+% alignment occurs entirely on the server side, meaning image compression at the edge is not
+% informed by the user query.
+% MoA-Off~\cite{yang2025moaoff} introduces a lightweight modality-aware module that estimates
+% the complexity of heterogeneous inputs and dynamically schedules which modalities are
+% processed locally versus offloaded to the cloud, achieving over 30\% latency reduction and
+% 30\%--65\% decrease in resource overhead.
+% {\em In contrast to these works, EMMI performs cross-modal alignment across audio, visual,
+% and textual streams at the edge prior to compression, enabling query-aware multimodal fusion
+% and transmitting a single unified latent representation rather than independent per-modality
+% payloads, which bounds communication to a fixed-size payload regardless of input complexity.}
+
+% \subsection{Visual Token Reduction}
+
+% Within single-device MLLM inference, reducing the number of visual tokens passed to the LLM
+% is a well-studied efficiency strategy. FastV~\cite{chen2024fastv} prunes visual tokens in
+% deep transformer layers based on attention patterns learned in early layers, reducing FLOPs
+% for LLaVA-1.5-13B by 45\% without sacrificing task performance. LLaVA-PruMerge~\cite{shang2024llavaprumerge}
+% performs adaptive token selection and merging at the feature projection stage.
+% VisionZip~\cite{yang2024visionzip} selects compact visual representations by identifying
+% redundant tokens through encoder attention analysis. As noted in~\cite{yuan2025tofc}, these
+% methods assume that the entire inference process is executed on a single device and do not
+% consider the constraints on data transmission in a device-edge co-inference framework.
+% {\em EMMI extends the core insight of visual token redundancy to the multimodal edge-server
+% setting, collapsing heterogeneous multimodal inputs into a fixed 256-dimensional latent
+% vector that provides a predictable, bandwidth-bounded communication interface between the
+% edge and server.}
+
+% \subsection{Semantic Communication for Edge Intelligence}
+
+% Semantic communication frameworks~\cite{ref19,ref20} transmit task-relevant representations
+% rather than raw data, providing theoretical grounding for learned compact encodings at the
+% edge. These approaches have been applied to image classification, object detection, and
+% cooperative perception, demonstrating that significant reductions in transmitted data volume
+% are achievable without degrading downstream task performance. However, existing semantic
+% communication systems are predominantly designed for single-modality streams and typically
+% require end-to-end joint optimization of encoder and decoder across the full pipeline.
+% {\em EMMI extends the semantic communication paradigm to the heterogeneous multimodal
+% setting and adopts a decoupled two-stage training strategy in which the edge pipeline is
+% trained and frozen independently from the server-side reasoning model, establishing a fixed
+% latent interface that allows the server-side LLM to be updated or replaced without
+% retraining the edge components.}
+
+% \textbf{Model Architecture Optimization.}
+% Pruning, quantization, and adaptive sparsity reduce MLLM size and compute cost~\cite{orig1,orig2,orig3,orig4}.
+% Mixture-of-Experts (MoE) architectures improve efficiency through selective expert activation; EdgeMoE~\cite{sarkar2023edgemoe} further enables MoE execution on edge devices via expert-wise bitwidth adaptation and I/O-aware preloading.
+% Visual token pruning has emerged as a complementary direction: FastV~\cite{chen2024fastv}, LLaVA-PruMerge~\cite{shang2024llava_prumerge}, and VisionZip~\cite{yang2024visionzip} reduce the number of visual tokens passed to the LLM using encoder attention scores, directly shrinking the representation that must cross the edge--server boundary in split-computing pipelines.
+% Knowledge distillation offers another route to compact edge-deployable MLLMs~\cite{yao2024gkt,yao2025efficient_gpt4v}, though it requires retraining and does not address the fundamental capacity limits of fully constrained devices.
+
+% \textbf{Hardware Acceleration.}
+% Dedicated accelerators---NPUs, FPGAs, and ASICs---improve inference efficiency on edge hardware~\cite{orig5,orig6,orig7}.
+% Emerging NPU--PIM hybrids~\cite{p3llm2024,motoyama2024pcmnpu} target the memory-bandwidth bottleneck of transformer inference through near-data compute, while AWQ~\cite{lin2024awq} enables 4-bit mixed-precision execution on commodity edge GPUs with negligible accuracy loss.
+% Despite these advances, large MLLMs still exceed the memory and compute capacity of fully constrained devices such as IoT nodes or drones.
+
+% \textbf{Runtime Optimizations.}
+% Techniques such as speculative decoding, KV cache compression, and operator fusion reduce inference latency without modifying model weights~\cite{orig8,orig9,orig10}.
+% EAGLE-2~\cite{li2024eagle2} advances speculative decoding via dynamic draft trees, while KIVI~\cite{liu2024kivi} and CacheGen~\cite{liu2024cachegen} reduce KV cache memory and transmission cost respectively.
+% SpecEdge~\cite{specedge2025} extends speculative decoding to edge-cloud inference and demonstrates that na\"{i}ve layer-wise split computing increases latency by 2.35$\times$ over server-only execution due to the per-token communication overhead of autoregressive generation---a key limitation that motivates EMMI's early-stage feature transformation approach.
+% FlashAttention-2~\cite{dao2024flashattention2} provides the foundational memory-efficient attention kernel underlying most modern inference stacks.
+% These optimizations do not resolve the fundamental capacity constraints of MLLMs on fully constrained edge devices.
+
+% \textbf{Remote and Offloading Solutions.}
+% Offloading approaches distribute inference across edge and cloud resources using techniques such as generative latent compression~\cite{orig7}, partial layer offloading, and multimodal embeddings.
+% EdgeShard~\cite{zhang2024edgeshard} and Splitwise~\cite{splitwise2025} partition LLM layers across edge--cloud pipelines, while adaptive layer splitting~\cite{chen2025adaptive_split} uses reinforcement learning to select the optimal cut point under varying network conditions.
+% MoA-Off~\cite{yang2025moaoff} introduces modality-aware complexity estimation to dynamically schedule multimodal workloads between edge and cloud, achieving over 30\% latency reduction.
+% Semantic communication approaches~\cite{semantic_iot2025,adaptive_compression2025} compress sensor data to task-relevant representations before transmission, providing theoretical grounding for learned compact encodings.
+% However, high-volume sensor streams can saturate available bandwidth, latent compression adds on-device overhead, and partial layer offloading incurs large intermediate activation transfers~\cite{orig11}.
+% EMMI addresses these limitations by performing modality-specific representation transformation at the edge, eliminating raw sensor transmission and per-token communication while leveraging server-side MLLMs for reasoning.
+
+
+
+
+
+% \iffalse
+% \newpage
+% \clearpage
+
+% \begin{figure*}[htbp]
+%     \centerline{\includegraphics[width=0.8\linewidth]{Figure/EMMI_architecture1 (1).png}}
+%     \vspace{-30pt}
+%     \caption{EMMI's architecture}
+%     \label{fig}
+%     \vspace{-10pt}
+% \end{figure*}
+
+
+% \section{SYSTEM MODEL AND SOLUTION APPROACH}
+
+% \subsection{System Model}
+
+% We consider an edge--server multi-modal intelligence system designed to support
+% real-time inference in resource-constrained environments. The system consists of
+% heterogeneous sensing devices deployed on edge platforms, local edge computing
+% resources for lightweight processing, and remote server-side computing
+% infrastructure for large-scale multi-modal reasoning.
+
+% Edge platforms continuously collect heterogeneous sensor streams, including
+% visual, acoustic, and auxiliary measurements. These modalities differ in data
+% structure, dimensionality, and information characteristics, creating challenges
+% for efficient processing and communication. At time step $t$, the collected
+% multi-modal observation is represented as:
+
+% \begin{equation}
+% X_t=\{x_t^1,x_t^2,...,x_t^M\}
+% \end{equation}
+
+% where $M$ denotes the number of sensing modalities and $x_t^m$ represents the
+% observation generated by modality $m$.
+
+% The objective of the system is to produce a reasoning output:
+
+% \begin{equation}
+% y_t=f(X_t)
+% \end{equation}
+
+% using multi-modal intelligence models under practical deployment constraints.
+
+% Although recent multimodal large language models (MLLMs) provide strong
+% cross-modal reasoning capabilities, their inference requirements often exceed
+% the computation and memory capacity of edge platforms. Direct execution of
+% complete MLLM pipelines on edge devices introduces high computational cost,
+% increased latency, and excessive energy consumption. Conversely, transmitting
+% raw sensor streams to remote resources shifts the computation burden away from
+% the edge but introduces significant communication overhead, particularly for
+% high-volume modalities such as video and LiDAR.
+
+% Therefore, the system requires efficient coordination between edge and server
+% resources. The end-to-end inference latency is composed of edge-side
+% processing, communication, and server-side reasoning:
+
+% \begin{equation}
+% T_{total}=T_{edge}+T_{comm}+T_{server}
+% \end{equation}
+
+% where $T_{edge}$ represents local computation performed on the edge platform,
+% $T_{comm}$ represents the delay associated with transferring information
+% between edge and server resources, and $T_{server}$ represents the server-side
+% MLLM inference time.
+
+% The communication latency depends on the transmitted information volume and
+% available bandwidth:
+
+% \begin{equation}
+% T_{comm}=\frac{S_{tx}}{B}
+% \end{equation}
+
+% where $S_{tx}$ denotes the size of transmitted information and $B$ represents
+% the available communication bandwidth.
+
+% In addition to communication limitations, edge platforms operate under
+% constrained computational and memory resources:
+
+% \begin{equation}
+% C_{edge}\leq C_{max}
+% \end{equation}
+
+% \begin{equation}
+% M_{edge}\leq M_{max}
+% \end{equation}
+
+% where $C_{edge}$ and $M_{edge}$ denote the computation and memory requirements
+% of the deployed inference pipeline.
+
+% Consequently, practical deployment of multi-modal intelligence requires an
+% architecture that efficiently distributes processing across edge and server
+% resources while preserving the semantic information necessary for accurate
+% reasoning. This motivates the need for edge-side processing strategies that
+% reduce communication overhead without requiring full MLLM execution on
+% constrained devices.
+
+
+% %%%%%%%%%%%%%
+
+% \subsection{EMMI Framework}
+
+% To enable efficient multi-modal intelligence under edge resource constraints, we
+% propose Edge Multi-Modal Intelligence (EMMI), an edge--server inference
+% framework that restructures the conventional MLLM deployment pipeline. Existing
+% approaches either attempt to execute the complete multi-modal reasoning process
+% on constrained edge devices or transmit large volumes of raw sensor data to
+% remote resources. The former is limited by the computation and memory demands
+% of modern MLLMs, while the latter introduces significant communication overhead
+% and latency.
+
+% EMMI addresses this challenge by introducing an intermediate representation
+% pipeline between sensing and reasoning. Instead of transferring raw sensor
+% streams or executing full MLLM inference at the edge, EMMI performs lightweight
+% multi-modal processing near the data source and transfers compact representations
+% to server-side resources for high-capacity reasoning. This design shifts the
+% edge--server boundary from data transmission toward information transformation,
+% allowing communication resources to be utilized more efficiently while
+% preserving the information required for multi-modal reasoning.
+
+% The EMMI pipeline consists of four stages:
+% (1) edge modality encoding,
+% (2) cross-modal alignment,
+% (3) generative latent compression and transfer, and
+% (4) server-side MLLM reasoning.
+
+% By abstracting heterogeneous sensor inputs into a common latent interface, EMMI enables modular edge--server deployment while reducing communication requirements and preserving reasoning-relevant information.
+
+
+% \subsubsection{Edge Modality Encoding}
+
+% The first stage converts raw heterogeneous sensor observations into compact
+% modality-specific representations at the edge. Direct transmission of raw
+% multi-modal streams is inefficient because sensor data often contains redundant
+% information that is not required for downstream reasoning. However, performing
+% complete MLLM inference at the edge is impractical due to limited computation
+% and memory resources.
+
+% Therefore, EMMI employs lightweight modality encoders to extract informative
+% representations before communication. For each modality, the encoded feature is
+% generated as:
+
+% \begin{equation}
+% h_t^m = E_m(x_t^m)
+% \end{equation}
+
+% where $E_m(\cdot)$ represents the encoder associated with modality $m$, and
+% $h_t^m$ denotes the extracted feature representation.
+
+% The objective of this stage is to preserve task-relevant information while
+% reducing the computational burden associated with processing raw sensor streams.
+% By performing early feature extraction at the edge, EMMI enables constrained
+% platforms to participate in the inference pipeline without requiring deployment
+% of large-scale MLLMs.
+
+
+% \subsubsection{Cross-Modal Alignment}
+
+% Multi-modal reasoning depends on interactions between heterogeneous data
+% sources rather than independent interpretation of individual modalities.
+% However, modality-specific encoders naturally produce representations with
+% different structures and feature distributions.
+
+% To enable consistent multi-modal processing, EMMI performs cross-modal
+% alignment before transmission. The modality representations are mapped into a
+% shared representation space:
+
+% \begin{equation}
+% h_t=A(h_t^1,h_t^2,...,h_t^M)
+% \end{equation}
+
+% where $A(\cdot)$ represents the alignment function.
+
+% This stage allows relationships between different modalities to be captured
+% before communication, reducing the need for the server to reconstruct these
+% relationships from independent sensor streams. The aligned representation also
+% provides a more suitable input for subsequent compression by reducing
+% cross-modal redundancy.
+
+
+% \subsubsection{Generative Latent Compression and Transfer}
+
+% Even after feature extraction and alignment, intermediate representations may
+% still introduce significant communication overhead in bandwidth-limited
+% environments. Directly transmitting large embeddings can reduce the benefits of
+% edge--server collaboration by increasing transmission latency.
+
+% To address this limitation, EMMI introduces a generative latent compression
+% module that transforms the aligned representation into a compact latent space:
+
+% \begin{equation}
+% z_t=C(h_t)
+% \end{equation}
+
+% where $C(\cdot)$ represents the learned compression model.
+
+% Unlike compression approaches that minimize representation size alone, the
+% generative compression module learns a latent representation that preserves
+% features important for downstream reasoning. The resulting representation
+% provides a communication-efficient interface between edge and server resources,
+% reducing transmitted information while maintaining multi-modal context.
+
+% The compressed representation is then transferred to the server for further
+% processing. 
+% The latent representation serves as a standardized interface between edge
+% and server resources, enabling independent optimization and replacement of
+% either component without modifying the remainder of the pipeline.
+
+
+% \subsubsection{Server-Side MLLM Reasoning}
+
+% The final stage performs high-capacity multi-modal reasoning using server-side
+% MLLM resources. Since large language models require substantial computation and
+% memory, keeping the reasoning stage on the server avoids the limitations of
+% fully edge-deployed MLLMs.
+
+% The received latent representation is reconstructed as:
+
+% \begin{equation}
+% \hat{h}_t=D(z_t)
+% \end{equation}
+
+% where $D(\cdot)$ represents the reconstruction module that maps the latent
+% representation into an MLLM-compatible feature space.
+
+% The reconstructed representation is then processed by the server-side MLLM:
+
+% \begin{equation}
+% y_t=\mathcal{M}(\hat{h}_t)
+% \end{equation}
+
+% where $\mathcal{M}(\cdot)$ denotes the multi-modal reasoning model.
+
+% Through this design, EMMI separates sensing, representation preparation, and
+% reasoning into appropriate computing locations. The edge platform performs
+% efficient perception-oriented processing, while the server provides the
+% computational capacity required for advanced multi-modal reasoning.
+
+% \subsection{Design Rationale}
+
+% Unlike conventional multimodal edge-cloud pipelines that transmit raw sensor
+% data or compressed signals for server-side processing, EMMI introduces a
+% semantic interface between edge devices and foundation models. The edge device
+% extracts and aligns task-relevant information from heterogeneous modalities and
+% transmits a compact fixed-dimensional representation rather than raw observations.
+% This design reduces communication dependency, preserves data locality, and
+% enables the server-side reasoning model to operate independently from the
+% underlying sensing configuration.
+
+% \subsubsection{Decoupled Training Strategy}
+
+% A key design principle of EMMI is the complete separation of edge-side
+% representation learning and server-side reasoning. Rather than jointly
+% optimizing all components through a single end-to-end objective, EMMI adopts
+% a two-stage training process that decouples multi-modal representation
+% generation from downstream inference. This separation prevents the edge
+% deployment environment from being tightly coupled with the server-side
+% reasoning model, allowing both components to be independently optimized,
+% updated, and scaled.
+
+% In the first stage, the edge projection heads and cross-modal alignment
+% module are trained while the pre-trained modality encoders remain frozen.
+% This design reduces the computational cost of edge adaptation by avoiding
+% updates to large foundation-model backbones while still allowing the latent
+% interface to be optimized for the target deployment environment.
+
+% The objective is to maximize the similarity between matched cross-modal
+% samples while separating unrelated samples. This stage is optimized using a
+% symmetric contrastive InfoNCE objective:
+
+% \begin{equation}
+% \mathcal{L}_{\text{InfoNCE}}
+% =
+% \frac{1}{2}
+% \left[
+% \mathcal{L}_{\text{CE}}(\mathbf{S}, \mathbf{I})
+% +
+% \mathcal{L}_{\text{CE}}(\mathbf{S}^{T}, \mathbf{I})
+% \right]
+% \end{equation}
+
+% where
+
+% \begin{equation}
+% S_{ij}
+% =
+% \frac{\hat{\mathbf{h}}^{\,a}_i
+% \cdot
+% \hat{\mathbf{h}}^{\,b}_j}
+% {\tau}
+% \end{equation}
+
+% denotes the pairwise similarity between normalized modality representations
+% from two modalities participating in the alignment process, and $\tau$ is a
+% temperature parameter controlling the distribution sharpness. By optimizing
+% this objective, EMMI learns a shared latent space where semantically related
+% observations from different modalities are aligned before communication.
+
+% After edge-side training is completed, the resulting aligned representations
+% are transformed into compact latent vectors and cached through the EMMI
+% interface. The edge pipeline is then frozen and removed from the optimization
+% process.
+
+% In the second stage, the server-side projection and reasoning modules are
+% trained exclusively using the transmitted latent representations. The server
+% therefore operates without direct access to the original sensor observations,
+% raw modalities, or edge encoders. Given a latent representation $z_t$, the
+% server-side objective is formulated as a downstream prediction task using
+% binary cross-entropy loss:
+
+% \begin{equation}
+% \mathcal{L}_{\text{BCE}}
+% =
+% -
+% \left[
+% y \log \sigma(\hat{y})
+% +
+% (1-y)\log(1-\sigma(\hat{y}))
+% \right]
+% \end{equation}
+
+% where $y$ denotes the ground-truth label and $\hat{y}$ represents the model
+% prediction.
+
+% This decoupled optimization strategy establishes a fixed latent interface
+% between edge and server resources. The latent representation acts as a
+% standardized communication layer that allows different edge platforms,
+% sensing modalities, and server-side reasoning models to interact without
+% requiring end-to-end retraining.
+
+% Through this modular design, EMMI reduces deployment complexity, minimizes
+% communication requirements, and enables scalable multi-modal intelligence in
+% resource-constrained environments.
+
+% %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+% \section{EVALUATION}
+% \input{eval}
+% \iffalse
+% \subsection{Experimental Setup}
+
+% The objective of this evaluation is to validate the core design principles of
+% EMMI rather than to optimize performance on a specific multi-modal benchmark.
+% Specifically, we evaluate whether compact multi-modal representations generated
+% on resource-constrained edge devices can preserve sufficient semantic
+% information for downstream reasoning after transmission to a server-side
+% language model.
+
+% To evaluate this capability in a controlled environment, we employ an
+% image--text matching task derived from the MS-COCO Captions dataset. This task
+% serves as a proof-of-concept evaluation for measuring information preservation
+% through the EMMI pipeline. Successful performance indicates that the latent
+% representation generated at the edge retains sufficient cross-modal
+% information for server-side inference without requiring access to the original
+% sensor observations.
+
+% The evaluation focuses on three main aspects of EMMI:
+
+% \begin{enumerate}
+%     \item \textbf{Edge Representation Efficiency:} whether lightweight
+%     edge-side modules can generate meaningful multi-modal representations with
+%     a small trainable footprint.
+
+%     \item \textbf{Latent Interface Effectiveness:} whether a compact shared
+%     representation can preserve task-relevant multi-modal information during
+%     edge--server communication.
+
+%     \item \textbf{Server-Side Reasoning Capability:} whether the server can
+%     perform downstream inference using only the transmitted latent
+%     representation without access to the original modalities or edge models.
+% \end{enumerate}
+
+
+% \subsection{Model Configuration}
+
+% The edge component consists of lightweight multi-modal encoders and a
+% cross-modal alignment module. The text encoder uses a frozen
+% DistilBERT-base-uncased backbone with 66M parameters, six transformer layers,
+% and a hidden dimension of 768. The image encoder uses a frozen CLIP ViT-B/32
+% vision backbone with 87M parameters and a hidden dimension of 768.
+
+% The output representation from each modality is projected into a shared
+% 256-dimensional latent space using trainable projection heads consisting of a
+% linear layer followed by layer normalization. The cross-modal alignment module
+% further transforms each modality representation and combines them through
+% element-wise mean pooling to produce the final fused representation.
+
+% Only the projection heads and alignment module are trained at the edge,
+% resulting in a total of 526,336 trainable parameters.
+
+% The server receives only the 256-dimensional latent representation produced by
+% the edge module. A soft-token projection network transforms the latent vector
+% into a sequence of language-model-compatible embeddings, which are provided to
+% a frozen GPT-2 backbone containing 124M parameters. A lightweight
+% classification head generates the final prediction.
+
+
+% \subsection{Dataset}
+
+% Experiments are conducted using the MS-COCO Captions dataset formulated as a
+% binary image--text matching task. Positive samples are generated by pairing an
+% image with one of its corresponding captions, while negative samples are
+% created by randomly mismatching images and captions within the dataset split.
+% The resulting dataset maintains a balanced distribution of positive and
+% negative examples.
+
+% We use 1,700 unique images from the
+% \texttt{clip-benchmark/wds\_mscoco\_captions} dataset, divided into 1,000
+% training images, 200 validation images, and 500 test images. This produces
+% 2,000 training pairs, 400 validation pairs, and 1,000 testing pairs.
+
+% Images are resized to $224 \times 224$ pixels and processed using the CLIP
+% image processor. Captions are tokenized using the DistilBERT tokenizer and
+% truncated or padded to a maximum sequence length of 64 tokens.
+
+
+% \subsection{Training Configuration}
+
+% EMMI is trained using the two-stage optimization procedure described in the
+% previous section. During edge-side training, only the projection heads and
+% cross-modal alignment module are updated while the pre-trained encoders remain
+% frozen. After edge training, fused latent representations are generated and
+% cached. The server-side module is then trained exclusively on these cached
+% representations while keeping the language-model backbone frozen.
+
+% Both stages use the AdamW optimizer with a learning rate of $10^{-3}$, weight
+% decay of $10^{-2}$, gradient clipping with a maximum norm of 1.0, and cosine
+% annealing over 10 epochs. A batch size of 8 is used for all experiments.
+
+
+% \subsection{Evaluation Metrics}
+
+% Performance is evaluated using standard binary classification metrics,
+% including accuracy, precision, recall, and F1-score.
+
+% In addition to predictive performance, we evaluate the efficiency of the EMMI
+% pipeline by measuring the edge-side trainable parameter count and the size of
+% the transmitted latent representation. These measurements characterize the
+% ability of EMMI to reduce computational and communication requirements while
+% maintaining downstream inference capability.
+
+
+% \subsection{Efficiency Evaluation}
+
+% Since EMMI is designed for resource-constrained edge environments, we further
+% analyze the efficiency of the proposed edge--server architecture. Unlike
+% traditional multi-modal systems that transmit raw sensor streams or require
+% complete MLLM execution on edge devices, EMMI communicates through a compact
+% latent interface.
+
+% The communication overhead is determined by the size of the transmitted latent
+% representation:
+
+% \begin{equation}
+% B_{\text{latent}}
+% =
+% d_z \times b
+% \end{equation}
+
+% where $d_z$ denotes the latent representation dimension and $b$ represents the
+% number of bytes used per feature value.
+
+% In our implementation, the edge device transmits only a 256-dimensional latent
+% vector rather than raw multi-modal inputs. This representation acts as a
+% standardized communication interface between edge and server components.
+
+% Table~\ref{tab:efficiency} summarizes the efficiency characteristics evaluated
+% for EMMI.
+
+% \begin{table*}[t]
+%     \centering
+%     \caption{Efficiency characteristics of EMMI.}
+%     \label{tab:efficiency}
+%     \begin{tabular}{lcc}
+%     \hline
+%     \textbf{Metric} & \textbf{Value} & \textbf{Description} \\
+%     \hline
+%     Edge trainable parameters & 526,336 &
+%     Trainable edge-side parameters \\
+%     Latent interface dimension & 256 &
+%     Transmitted representation size \\
+%     Server backbone parameters & 124M &
+%     Frozen reasoning backbone \\
+%     Encoder backbone updates & 0 &
+%     Frozen during training \\
+%     Transmission representation &
+%     256-d vector &
+%     Edge--server communication unit \\
+%     \hline
+%     \end{tabular}
+% \end{table*}
+
+
+% \subsection{Results and Discussion}
+
+% The results demonstrate that EMMI successfully separates multi-modal
+% representation generation from server-side reasoning through a compact latent
+% interface. Despite receiving only the compressed representation produced at
+% the edge, the server-side model performs downstream inference without access
+% to raw multi-modal inputs or edge-side encoders.
+
+% These findings validate the central hypothesis of EMMI: lightweight edge-side
+% processing can preserve sufficient semantic information for downstream
+% reasoning while significantly reducing the dependency on high-bandwidth
+% communication and resource-intensive edge inference.
+
+% Furthermore, the decoupled architecture enables modular deployment, allowing
+% different edge platforms, sensing modalities, and server-side reasoning models
+% to be combined through the shared latent interface without requiring complete
+% end-to-end retraining.
+
+
+% \subsection{Communication and Scalability Analysis}
+
+% To quantify the motivation behind EMMI's semantic transmission strategy, we
+% compare three multimodal inference pipelines: (1) raw data offloading, where
+% sensor observations are transmitted directly to the server; (2) pixel-level
+% compression, where compressed signals are reconstructed before multimodal
+% encoding; and (3) EMMI semantic transmission, where edge devices transmit
+% compact fused representations.
+
+% For a $224\times224$ RGB image, raw transmission requires approximately 602 KB
+% per inference request. Under a 50 Mbps uplink, communication alone introduces
+% approximately 96 ms latency before server-side inference begins. In contrast,
+% EMMI transmits a 256-dimensional semantic representation, reducing the payload
+% by approximately $600\times$ while avoiding server-side modality encoding.
+
+% We further analyze the computational distribution between edge and server. Raw
+% offloading shifts the entire multimodal processing pipeline to the server,
+% requiring modality-specific encoders before reasoning. Similarly, pixel-level
+% compression reduces communication cost but still requires reconstruction and
+% encoder execution. EMMI eliminates this dependency by performing semantic
+% encoding at the edge, enabling the server to directly process a fixed-size
+% representation through a lightweight projection layer.
+
+% Finally, because every edge device communicates through the same compact
+% representation interface, EMMI enables efficient batching of requests from
+% multiple autonomous platforms. This property improves scalability as the number
+% of edge nodes increases while maintaining bounded communication and memory
+% requirements.
+
+% %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+% \subsection{Experiment1}
+% We evaluate EMMA on the COCO image-text matching task~\cite{lin2014microsoft} using binary classification (matched vs. mismatched pairs). We use 5{,}000 training images (10{,}000 pairs), 500 validation images, and 500 test images. Both modalities are encoded with frozen CLIP ViT-B/32~\cite{radford2021learning}, which projects text and image inputs into a shared 512-dimensional embedding space. The fused representation is obtained by mean-pooling the two modality embeddings. The server-side reasoning module consists of a trainable projection MLP that maps the received embedding into 8 soft prompt tokens, which are prepended to a frozen GPT-2~\cite{radford2019language} backbone. A binary classification head is trained on top of the final hidden state. All server-side training uses the Adam optimizer with a cosine annealing schedule, batch size 64, and learning rate $10^{-4}$ for 20 epochs.
+
+% We evaluate three transmission configurations:
+
+% \textbf{1) No compression.} The full 512-dimensional fused CLIP embedding is transmitted to the server (2\,KB per sample).
+
+% \textbf{2) AutoEncoder (AE).} A plain autoencoder with hidden dimensions $(512 \to 256 \to 128 \to 64)$ is trained with MSE reconstruction loss for 50 epochs. Only the 64-dimensional bottleneck vector (256\,B) is transmitted. The decoder runs server-side and reconstructs the 512-dimensional embedding before projection.
+
+% \textbf{3) Variational AutoEncoder (VAE).} A $\beta$-VAE with the same architecture, trained with MSE reconstruction loss plus a KL divergence term. To prevent posterior collapse under the 8$\times$ compression ratio, we apply $\beta$ warmup (linearly increasing from 0 to $\beta{=}1$ over 20 epochs) and a free-bits constraint (minimum 0.5 nats per latent dimension). Only the mean vector $\mu \in \mathbb{R}^{64}$ (256\,B) is transmitted at inference.
+
+% % \begin{table}[t]
+% %     \centering
+% %     \caption{COCO image-text matching accuracy under different transmission configurations. Payload is per-sample bytes transmitted from edge to server.}
+% %     \label{tab:results}
+% %     \begin{tabular}{lcccc}
+% %     \toprule
+% %     \textbf{Method} & \textbf{Dims} & \textbf{Payload} & \textbf{Bandwidth Reduction} & \textbf{Test Accuracy} \\
+% %     \midrule
+% %     Random baseline      & —   & —      & —    & 50.0\% \\
+% %     No compression       & 512 & 2\,KB  & 1$\times$  & 89.8\% \\
+% %     AE (ours)            & 64  & 256\,B & 8$\times$  & 84.8\% \\
+% %     VAE (ours)           & 64  & 256\,B & 8$\times$  & 84.1\% \\
+% %     \bottomrule
+% %     \end{tabular}
+% % \end{table}
+
+%   \begin{table*}[t]                            
+%       \centering                          
+%       \caption{COCO image-text matching results under different transmission configurations. Cosine
+%   similarity measures alignment between the original 512-dim CLIP embedding and its reconstruction, serving
+%    as a proxy for information preserved in the bottleneck.}
+%       \label{tab:results}                                                                                  
+%       \begin{tabular}{lccccc}                                                                              
+%       \toprule                                
+%       \textbf{Method} & \textbf{Dims} & \textbf{Payload} & \textbf{BW Reduction} & \textbf{Recon cos\_sim} 
+%   & \textbf{Test Accuracy} \\                                        
+%       \midrule                                                                                             
+%       Random baseline & —   & —      & —         & —     & 50.0\% \\
+%       No compression  & 512 & 2\,KB  & 1$\times$ & —     & 89.8\% \\                                       
+%       AE (ours)       & 64  & 256\,B & 8$\times$ & 0.867 & 84.8\% \\ 
+%       VAE (ours)      & 64  & 256\,B & 8$\times$ & 0.841 & 84.1\% \\                                       
+%       \bottomrule                                                                                          
+%       \end{tabular}                       
+%   \end{table*} 
+
+
+% EMMI achieves an 8$\times$ reduction in transmission payload (from 2\,KB to 256\,B) at a cost of only 5.0 percentage points in accuracy (89.8\% $\to$ 84.8\% for AE). Both the AE and VAE compression variants perform comparably, with the AE achieving marginally higher accuracy (84.8\% vs.\ 84.1\%), consistent with its higher reconstruction fidelity (cosine similarity 0.867 vs.\ 0.841 on validation embeddings). The VAE, by contrast, provides a regularised latent space that may offer better robustness under distribution shift, at a slight accuracy cost.
+
+% All results use frozen CLIP encoders and a debug-scale GPT-2 server. We expect accuracy to improve further when using a larger server-side MLLM and GPU-accelerated training.
+
+
+% \subsection{GPU results on HPC}
+% Here are the current GPU results (batch size 256) as a standalone LaTeX table to hold in the paper: 
+% \begin{table*}[!htbp] 
+%     \centering 
+%     \caption{COCO image-text matching results on NVIDIA A40 GPU. AE and VAE compress the 512-dim fused CLIP embedding to 64 dims before transmission; the server projection MLP operates directly on the compressed latent (no decoder at inference).} 
+%     \label{tab:results} 
+%     \begin{tabular}{lcccc} 
+%         \toprule \textbf{Method} & \textbf{Dims} & \textbf{Payload} & \textbf{BW Reduction} & \textbf{Test Accuracy} \\ \midrule Random baseline & —   & —      & —         & 50.0\% \\ No compression  & 512 & 2\,KB  & 1$\times$ & 80.2\% \\ AE (ours)       & 64  & 256\,B & 8$\times$ & 77.4\% \\ VAE (ours)      & 64  & 256\,B & 8$\times$ & 74.6\% \\ 
+%         \bottomrule 
+%     \end{tabular} 
+% \end{table*} 
+
+% Key takeaway for the paper text: AE achieves $8\times$ bandwidth reduction at only -2.8 pp accuracy cost. Once the batch-size-64 runs finish, we will swap in the updated numbers.
+
+% \begin{table*}[!htbp] 
+%     \centering 
+%     \begin{tabular}{lcccccc} 
+%         \toprule \textbf{Method} & \textbf{Batch Size} & \textbf{Dims} & \textbf{Payload} & \textbf{BW Reduction} & \textbf{Recon cos\_sim} & \textbf{Test Accuracy} \\ \midrule Random baseline & —  & —   & —      & —         & —     & 50.0\% \\ \midrule No compression  & 256 & 512 & 2\,KB  & 1$\times$ & —     & 80.2\% \\ AE (ours)       & 256 & 64  & 256\,B & 8$\times$ & 0.867 & 77.4\% \\ VAE (ours)      & 256 & 64  & 256\,B & 8$\times$ & 0.841 & 74.6\% \\ \midrule No compression  & 64  & 512 & 2\,KB  & 1$\times$ & —     & 89.2\% \\ AE (ours)       & 64  & 64  & 256\,B & 8$\times$ & 0.867 & 84.7\% \\ VAE (ours)      & 64  & 64  & 256\,B & 8$\times$ & 0.841 & 84.9\% \\ \bottomrule 
+%     \end{tabular}
+%     \caption{COCO image-text matching results on NVIDIA A40 GPU across batch sizes. Cosine similarity measures alignment between the original 512-dim CLIP embedding and its reconstruction — a proxy for information preserved in the bottleneck.} 
+%     \label{tab:results}
+% \end{table*}
+
+% \subsection{Inference Latency}                                                       
+%   Table~\ref{tab:latency} reports the per-stage inference latency measured on an NVIDIA A40 
+%   GPU (median over 200 single-sample forward passes). The CLIP encoders dominate edge       
+%   processing, accounting for $\sim$10.7\ms of the total edge time. The compression encoder 
+%   adds only 0.17--0.21\ms overhead — negligible relative to the encoding cost. Transmission
+%    savings are most significant on constrained networks: AE/VAE compress 8$\times$, reducing
+%    LTE transmission time from 1.64\ms to 0.21\ms. Server-side processing (projection MLP +
+%    GPT-2 + match head) takes $\sim$7.6\ms across all methods. End-to-end latency at WiFi is
+%    approximately 18--19\ms for all three modes, with compressed variants saving up to
+%   1.4\ms on LTE compared to no compression.
+
+%   Table~\ref{tab:latency_parallel} investigates whether running the text and image CLIP
+%   encoders in parallel (via CUDA streams) reduces encoder latency. Since the two encoders
+%   operate on independent inputs, parallel execution is theoretically possible. However, on a
+%    shared GPU, both encoders compete for the same pool of compute units and memory          
+%   bandwidth, resulting in \emph{no speedup} — parallel encoding takes 11.3--11.4\ms versus
+%   10.7--10.7\ms sequential, a slight regression of $\sim$0.06$\times$. This suggests that  
+%   parallel encoding is beneficial only on hardware with truly independent compute resources
+%   per modality, such as a multi-core CPU or heterogeneous edge device with separate neural
+%   processing units.
+  
+% \begin{table*}[!htbp] 
+%     \centering 
+%     \caption{Per-stage inference latency on NVIDIA A40 GPU (median over 200 runs, single sample). TX = estimated transmission time at uplink speed.} \label{tab:latency} 
+%     \begin{tabular}{llccc} 
+%         \toprule \textbf{Stage} & \textbf{Location} & \textbf{No Compress} & \textbf{AE} & \textbf{VAE} \\ \midrule CLIP text encoder   & Edge    & 5.96\ms & 5.93\ms & 5.97\ms \\ CLIP image encoder  & Edge    & 4.74\ms & 4.72\ms & 4.76\ms \\ Mean fusion         & Edge    & 0.04\ms & 0.04\ms & 0.04\ms \\ Compression encoder & Edge    & —        & 0.17\ms & 0.21\ms \\ \midrule TX @ LTE (10\Mbps) & Network & 1.64\ms & 0.21\ms & 0.21\ms \\ TX @ WiFi (50\Mbps)& Network & 0.33\ms & 0.04\ms & 0.04\ms \\ TX @ 5G (100\Mbps) & Network & 0.16\ms & 0.02\ms & 0.02\ms \\ \midrule Projection MLP      & Server  & 0.12\ms & 0.10\ms & 0.11\ms \\ GPT-2               & Server  & 7.48\ms & 7.42\ms & 7.44\ms \\ Match head          & Server  & 0.07\ms & 0.07\ms & 0.07\ms \\ \midrule \textbf{Edge total (sequential)} & & \textbf{10.74\ms} & \textbf{10.86\ms} & \textbf{11.02\ms} \\ \textbf{Server total}            & & \textbf{7.67\ms}  & \textbf{7.59\ms}  & \textbf{7.62\ms}  \\ \textbf{E2E @ WiFi}              & & \textbf{18.37\ms} & \textbf{18.49\ms} & \textbf{18.68\ms} \\ \textbf{E2E @ LTE}               & & \textbf{19.73\ms} & \textbf{18.66\ms} & \textbf{18.85\ms} \\ \bottomrule
+%     \end{tabular}
+% \end{table*} 
+        
+% \begin{table}[!htbp] 
+%     \centering 
+%     \caption{Parallel vs.\ sequential CLIP encoding latency on NVIDIA A40 GPU (median over 200 runs). Parallel execution via CUDA streams does not improve latency on a shared GPU due to resource contention; both encoders compete for the same compute units.} 
+%     \label{tab:latency_parallel} 
+%     \begin{tabular}{lccc} 
+%         \toprule \textbf{Encoding strategy} & \textbf{No Compress} & \textbf{AE} & \textbf{VAE} \\ \midrule Sequential (text then image) & 10.70\ms & 10.65\ms & 10.73\ms \\ Parallel (CUDA streams)      & 11.40\ms & 11.32\ms & 11.36\ms \\ \midrule Speedup                      & 0.94$\times$ & 0.94$\times$ & 0.94$\times$ \\ \bottomrule 
+%     \end{tabular} 
+% \end{table}
+
+
+% \fi
+% %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% \section{CONCLUSION}
+
+
+% This paper presented EMMI, an edge-first multimodal inference framework designed to enable efficient deployment of multimodal intelligence under resource-constrained edge environments. Unlike conventional approaches that rely on transmitting raw sensor data or performing heavy inference directly on edge devices, EMMI extracts modality-specific features locally, aligns them into a compact task-oriented multimodal representation, and transfers only the required information to a server-side reasoning model.
+
+% We developed a lightweight edge pipeline combining frozen modality encoders with a trainable cross-modal alignment module, enabling efficient adaptation while maintaining compatibility with large server-side language models. Experimental evaluation on the CMU-MOSEI benchmark demonstrated that the proposed architecture can preserve multimodal task performance while significantly reducing the information exchanged between edge and server. The latency analysis further showed that server-side reasoning can be performed efficiently using compact multimodal embeddings, while identifying edge encoding as the dominant computational component.
+
+% These results establish the effectiveness of representation-level edge intelligence as a foundation for low-bandwidth multimodal applications. Future work will investigate adaptive generative compression of multimodal embeddings to further reduce communication overhead and improve scalability for real-time deployment on autonomous and resource-constrained platforms.
+
+% \fi
+
+
+% \begin{figure}[t]
+% \centering
+% \resizebox{\linewidth}{!}{
+% \begin{tikzpicture}[
+%     box/.style={
+%         rectangle,
+%         rounded corners,
+%         draw,
+%         align=center,
+%         minimum height=1.0cm,
+%         minimum width=1.8cm,
+%         font=\small
+%     },
+%     arrow/.style={->, thick}
+% ]
+
+% \node[box] (input) {Multi-Modal\\Sensors\\
+% Camera / LiDAR / Audio};
+
+% \node[box, right=0.35cm of input] (enc) 
+% {Modality\\Encoders};
+
+% \node[box, right=0.35cm of enc] (fusion)
+% {Cross-Modal\\Fusion};
+
+% \node[box, right=0.35cm of fusion] (comp)
+% {Generative\\Compression\\(VAE)};
+
+% \node[box, right=0.35cm of comp] (server)
+% {Edge/Server\\MLLM\\Reasoning};
+
+% \node[box, right=0.35cm of server] (eval)
+% {Metrics\\
+% Latency\\
+% Accuracy\\
+% Energy};
+
+% \draw[arrow] (input)--(enc);
+% \draw[arrow] (enc)--(fusion);
+% \draw[arrow] (fusion)--(comp);
+% \draw[arrow] (comp)--(server);
+% \draw[arrow] (server)--(eval);
+
+% \end{tikzpicture}
+% }
+% \caption{Implementation workflow of EMMI showing the deployed multimodal processing pipeline and evaluation metrics.}
+% \label{fig:implementation}
+% \end{figure}
+
+
+
+% \vspace{12pt}
+% \color{red}
+
+% \begin{table}[htbp]
+%     \caption{Table Type Styles}
+%     \begin{center}
+%     \begin{tabular}{|c|c|c|c|}
+%     \hline
+%     \textbf{Table}&\multicolumn{3}{|c|}{\textbf{Table Column Head}} \\
+%     \cline{2-4} 
+%     \textbf{Head} & \textbf{\textit{Table column subhead}}& \textbf{\textit{Subhead}}& \textbf{\textit{Subhead}} \\
+%     \hline
+%     copy& More table copy$^{\mathrm{a}}$& &  \\
+%     \hline
+%     \multicolumn{4}{l}{$^{\mathrm{a}}$Sample of a Table footnote.}
+%     \end{tabular}
+%     \label{tab1}
+%     \end{center}
+% \end{table}
+
+% \begin{figure}[htbp]
+% \centerline{\includegraphics{fig1.png}}
+% \caption{Example of a figure caption.}
+% \label{fig}
+% \end{figure}
+
+\end{document}
+
+
