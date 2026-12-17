@@ -27,11 +27,17 @@ def code(src):
 cells = [
     md("# NuScenes-QA step 0: question-only vs. LiDAR (MCAN-small)\n\n"
        "Settings: **Accelerator = GPU T4 x2**, **Internet = on**. Then *Save Version → Save & Run All*.\n\n"
+       "First run: downloads from the authors' Google Drive and saves the prepared data to the output folder "
+       "`nqa_data/`. Turn that output into a Kaggle dataset (*New Dataset*) and attach it to later sessions: "
+       "the notebook then finds it under `/kaggle/input` and skips the download.\n\n"
        "Reproduces the published baselines (question-only 53.4, CenterPoint LiDAR 59.5 on val) over seeds 0/1/2. "
        "Each run writes `results/nqa/mcan_<vis>_seed<k>.json` to the output as soon as it finishes, "
        "so a session that times out keeps the finished runs. Edit `SEEDS` to split seeds across sessions."),
     code("SEEDS = [0, 1, 2]\n"
-         "DATA, CACHE = '/tmp/nqa/data', '/tmp/nqa/cache'\n"
+         "import glob, os\n"
+         "attached = glob.glob('/kaggle/input/*/tokens.json') + glob.glob('/kaggle/input/*/*/tokens.json')\n"
+         "DATA = CACHE = os.path.dirname(attached[0]) if attached else '/kaggle/working/nqa_data'\n"
+         "print('data:', DATA, '(attached dataset)' if attached else '(will download)')\n"
          "!nvidia-smi -L\n"
          "!pip -q install gdown\n"
          "!mkdir -p $DATA nqa_assets results/nqa logs"),
@@ -44,13 +50,15 @@ cells = [
          "FILES = {'features.zip': ('1TNsK6cpQ4pd9fH1s7WFxTSXilrT2uNYb', 5_910_073_312),\n"
          "         'NuScenes_train_questions.json': ('1U9WQTwv5v-8zxDw9l6Gl5qcX2VdIqszk', 115_766_817),\n"
          "         'NuScenes_val_questions.json': ('1a_qWJzKA3R-QOY4lrWcBdEA8ck_yLl9p', 25_432_339)}\n"
-         "for name, (fid, size) in FILES.items():\n"
+         "for name, (fid, size) in ({} if attached else FILES).items():\n"
          "    path = f'{DATA}/{name}'\n"
          "    if not os.path.exists(path) or os.path.getsize(path) != size:\n"
          "        gdown.download(id=fid, output=path, quiet=True)\n"
          "    assert os.path.getsize(path) == size, f'{name}: got {os.path.getsize(path)} B, expected {size} B'\n"
          "    print('ok', name)"),
-    code("!python3 -u nqa_mcan.py --data-dir $DATA --cache-dir $CACHE --prep-only && rm $DATA/features.zip"),
+    code("# builds feats.npy / boxes.npy / tokens.json next to the question files, then drops the zip\n"
+         "if not attached:\n"
+         "    !python3 -u nqa_mcan.py --data-dir $DATA --cache-dir $CACHE --prep-only && rm -f $DATA/features.zip"),
     code("# question-only on GPU 1 and LiDAR on GPU 0, in parallel, one seed at a time\n"
          "import subprocess\n"
          "for seed in SEEDS:\n"
