@@ -1,0 +1,24 @@
+{
+  "n_pairs": {
+    "valid": 10000,
+    "test": 10000
+  },
+  "results": {
+    "clip": {
+      "threshold_from_valid": 0.2343711256980896,
+      "valid_acc": 0.9739,
+      "test_acc": 0.9729,
+      "test_auc": 0.9954452,
+      "test_acc_oracle_threshold": 0.9737,
+      "payload_bits": 1
+    },
+    "mobileclip": {
+      "threshold_from_valid": 0.19016365706920624,
+      "valid_acc": 0.9843,
+      "test_acc": 0.984,
+      "test_auc": 0.99772664,
+      "test_acc_oracle_threshold": 0.9844,
+      "payload_bits": 1
+    }
+  }
+}
