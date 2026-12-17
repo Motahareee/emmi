@@ -465,7 +465,7 @@ We evaluate EMMI by first examining how effectively its compression strategies p
 \vspace{-7pt}
 \subsection{Experimental Setup}
 \noindent\textbf{Dataset and Multimodal Encoders.}
-We use MS-COCO image-caption pairs~\cite{chen2015microsoft} as a representative vision-language benchmark to evaluate EMMI's multimodal representation and compression capabilities. The dataset is used for image-text matching. We evaluate two vision-language encoders representing different efficiency regimes: CLIP ViT-B/32 and its distilled lightweight variant MobileCLIP2-S0. CLIP ViT-B/32 uses an 87M-parameter image encoder, while MobileCLIP2-S0 reduces the encoder size to 11.4M parameters. Both encoders produce 512-dimensional embeddings, enabling comparison between full-size and lightweight vision-language models under communication-efficient compression.
+We use MS-COCO image-caption pairs~\cite{chen2015microsoft} as a representative vision-language benchmark to evaluate EMMI's multimodal representation and compression capabilities. The dataset is used for image-text matching. \new{Because this binary task is nearly solvable at the edge (Section~\ref{sec:results}, edge-only cosine baseline), we use it only as a sanity check that EMMI's compression preserves the cross-modal information a task requires, not as evidence for server-side reasoning.} We evaluate two vision-language encoders representing different efficiency regimes: CLIP ViT-B/32 and its distilled lightweight variant MobileCLIP2-S0. CLIP ViT-B/32 uses an 87M-parameter image encoder, while MobileCLIP2-S0 reduces the encoder size to 11.4M parameters. Both encoders produce 512-dimensional embeddings, enabling comparison between full-size and lightweight vision-language models under communication-efficient compression.
 
 \noindent\textbf{Compression Configuration.}
 All evaluated compression approaches target a 64-dimensional latent representation.
@@ -571,7 +571,7 @@ We next present the experimental results and discuss the implications of EMMI's 
     \end{tabular}
     \vspace{5pt}
     % \caption{Task performance after 32$\times$ representation compression ($d=64$).}
-    \caption{Task performance after \new{16$\times$} compression ($d=64$\new{, 256B vs.\ 4,096B separate embeddings})\new{; LDA-1 uses $d=1$}.}
+    \caption{Task performance after \new{16$\times$} compression ($d=64$\new{, 256B vs.\ 4,096B separate embeddings})\new{; LDA-1 uses $d=1$. COCO matching serves as a sanity check: it is nearly solvable at the edge (cosine row)}.}
     \label{tab:compression}
     \vspace{-25pt}
 \end{table}
