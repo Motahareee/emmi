@@ -12,13 +12,6 @@
     "seed0": 55.15,
     "seed1": 55.27
   },
-  "none_seed1_by_type": {
-    "comparison": 68.78,
-    "count": 18.54,
-    "exist": 82.38,
-    "object": 43.7,
-    "status": 52.43
-  },
   "seconds_per_run_t4": 14143,
   "lidar_by_type": {
     "seed0": {
@@ -41,6 +34,25 @@
       0.4658,
       0.5046
     ],
-    "none_seed1": 0.9684
+    "none": [
+      0.9661,
+      0.9684
+    ]
+  },
+  "none_by_type": {
+    "seed0": {
+      "comparison": 68.6,
+      "count": 18.87,
+      "exist": 82.52,
+      "object": 42.68,
+      "status": 52.52
+    },
+    "seed1": {
+      "comparison": 68.78,
+      "count": 18.54,
+      "exist": 82.38,
+      "object": 43.7,
+      "status": 52.43
+    }
   }
 }
