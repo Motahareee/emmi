@@ -32,8 +32,9 @@ SETUP_MD = ("Settings: **Accelerator = GPU T4 x2**, **Internet = on**. Then *Sav
             "the notebook then finds it under `/kaggle/input` and skips the download.\n\n")
 
 
-def notebook(title, about, scripts, runner, seeds, extra=(), tag=None):
-    """runner: training script whose runs go one per GPU (lidar on 0, none on 1) for each seed."""
+def notebook(title, about, scripts, runner, seeds, extra=(), tag=None,
+             jobs=(('lidar', ('--vis', 'lidar')), ('none', ('--vis', 'none')))):
+    """runner: training script; the two jobs (label, args) run one per GPU, in parallel, for each seed."""
     stem = tag or runner[:-3]
     cells = [
         md(f"# {title}\n\n" + SETUP_MD + about +
@@ -65,26 +66,29 @@ def notebook(title, about, scripts, runner, seeds, extra=(), tag=None):
         code("# builds feats.npy / boxes.npy / tokens.json next to the question files, then drops the zip\n"
              "if not attached:\n"
              "    !python3 -u nqa_mcan.py --data-dir $DATA --cache-dir $CACHE --prep-only && rm -f $DATA/features.zip"),
-        code("# question-only on GPU 1 and LiDAR on GPU 0, in parallel, one seed at a time\n"
+        code(f"# {jobs[0][0]} on GPU 0 and {jobs[1][0]} on GPU 1, in parallel, one seed at a time\n"
+             f"JOBS = {[(label, list(a) + list(extra)) for label, a in jobs]}\n"
              "import subprocess, time\n"
              "for seed in SEEDS:\n"
              "    procs = []\n"
-             "    for gpu, vis in ((0, 'lidar'), (1, 'none')):\n"
-             f"        log = open(f'logs/{stem}_{{vis}}_seed{{seed}}.log', 'w')\n"
+             "    for gpu, (label, job_args) in enumerate(JOBS):\n"
+             f"        log = open(f'logs/{stem}_{{label}}_seed{{seed}}.log', 'w')\n"
              "        procs.append(subprocess.Popen(\n"
              f"            ['python3', '-u', '{runner}', '--data-dir', DATA, '--cache-dir', CACHE,\n"
-             f"             '--vis', vis, '--seed', str(seed), '--out', 'results/nqa'{''.join(f', {a!r}' for a in extra)}],\n"
+             "             '--seed', str(seed), '--out', 'results/nqa', *job_args],\n"
              "            stdout=log, stderr=subprocess.STDOUT, env={**os.environ, 'CUDA_VISIBLE_DEVICES': str(gpu)}))\n"
              "    while any(p.poll() is None for p in procs):      # progress into the main log every 10 min\n"
              "        time.sleep(600)\n"
-             f"        for vis in ('lidar', 'none'):\n"
-             f"            lines = open(f'logs/{stem}_{{vis}}_seed{{seed}}.log').read().splitlines()\n"
-             "            print(time.strftime('%H:%M'), vis, seed, '|', (lines[-1] if lines else '')[:300], flush=True)\n"
+             "        for label, _ in JOBS:\n"
+             f"            lines = open(f'logs/{stem}_{{label}}_seed{{seed}}.log').read().splitlines()\n"
+             "            print(time.strftime('%H:%M'), label, seed, '|', (lines[-1] if lines else '')[:300], flush=True)\n"
              f"    !tail -n 3 logs/{stem}_*_seed{{seed}}.log"),
         code("import glob, json, numpy as np\n"
              "rows = {}\n"
              "for f in sorted(glob.glob('results/nqa/*_seed*.json')):\n"
-             "    r = json.load(open(f)); rows.setdefault((r.get('server', 'mcan'), r['vis']), []).append(r['final_val'])\n"
+             "    r = json.load(open(f)); c = r.get('compression') or {}\n"
+             "    key = (r.get('server', 'mcan'), r['vis'] + (f\" pca{c['d']} ({c['payload_bytes']} B)\" if c else ''))\n"
+             "    rows.setdefault(key, []).append(r['final_val'])\n"
              "for (server, vis), runs in rows.items():\n"
              "    print(f\"{server} / {vis}  n={len(runs)}\")\n"
              "    for k in runs[0]:\n"
@@ -113,6 +117,14 @@ NOTEBOOKS = {
         "underfit (LiDAR 49.7 / question-only 46.7 vs MCAN 59.5 / 55.2). Passes if LiDAR reaches ~58.5 and "
         "question-only ~55. About 5–6 h on a T4.",
         ["nqa_mcan.py", "nqa_gpt2.py"], "nqa_gpt2.py", [0], extra=("--lora", "16"), tag="nqa_gpt2_lora16"),
+    "nqa_step2_pca.ipynb": notebook(
+        "NuScenes-QA step 2: PCA edge compression, MCAN server",
+        "Each detected object (512-d feature + 7-d box) is compressed at the edge to D fp16 PCA coefficients "
+        "(fit on train scenes only), decoded at the server, and fed to MCAN-small exactly as in step 0. "
+        "D = 8 (~1.5 KB per scene) and D = 32 (~5.8 KB) vs. ~95 KB uncompressed. "
+        "References from step 0: LiDAR 59.5, question-only 55.2. About 4 h on a T4.",
+        ["nqa_mcan.py"], "nqa_mcan.py", [0], tag="nqa_mcan_pca",
+        jobs=(("pca8", ("--vis", "lidar", "--pca", "8")), ("pca32", ("--vis", "lidar", "--pca", "32")))),
 }
 for name, nb in NOTEBOOKS.items():
     json.dump(nb, open(f"{ROOT}/kaggle/{name}", "w"), indent=1)
