@@ -1,0 +1,9 @@
+{
+  "source": "Kaggle T4x2 run of kaggle/nqa_step1.ipynb (commit 7965fe8), seed 0, final epoch (5) val, transcribed from the run log",
+  "server": "frozen GPT-2 (124M), trainable projector + LayerNorm/linear head, lr 1e-4 AdamW cosine, batch 64",
+  "lidar": {"Overall": 49.69, "comparison": 58.81, "count": 14.17, "exist": 73.1, "object": 43.68, "status": 49.39,
+            "by_epoch_overall": [50.16, 47.5, 48.84, 49.64, 49.69], "final_train_loss": 1.1983, "peak_mem_gb": 11.19, "seconds": 17233},
+  "none":  {"Overall": 46.67, "comparison": 59.63, "count": 13.31, "exist": 67.67, "object": 39.33, "status": 46.21,
+            "by_epoch_overall_logged": {"1": 41.79, "3": 46.46, "4": 46.53, "5": 46.67}, "final_train_loss": 1.4169, "seconds": 2744},
+  "verdict": "fails the pass condition (lidar >= ~58.5): frozen GPT-2 is ~9 pts below MCAN on both rows, i.e. it underfits even the question prior"
+}
