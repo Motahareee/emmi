@@ -32,9 +32,9 @@ SETUP_MD = ("Settings: **Accelerator = GPU T4 x2**, **Internet = on**. Then *Sav
             "the notebook then finds it under `/kaggle/input` and skips the download.\n\n")
 
 
-def notebook(title, about, scripts, runner, seeds):
+def notebook(title, about, scripts, runner, seeds, extra=(), tag=None):
     """runner: training script whose runs go one per GPU (lidar on 0, none on 1) for each seed."""
-    stem = runner[:-3]
+    stem = tag or runner[:-3]
     cells = [
         md(f"# {title}\n\n" + SETUP_MD + about +
            f" Each run writes its JSON to `results/nqa/` as soon as it finishes, so a session that times out "
@@ -73,7 +73,7 @@ def notebook(title, about, scripts, runner, seeds):
              f"        log = open(f'logs/{stem}_{{vis}}_seed{{seed}}.log', 'w')\n"
              "        procs.append(subprocess.Popen(\n"
              f"            ['python3', '-u', '{runner}', '--data-dir', DATA, '--cache-dir', CACHE,\n"
-             "             '--vis', vis, '--seed', str(seed), '--out', 'results/nqa'],\n"
+             f"             '--vis', vis, '--seed', str(seed), '--out', 'results/nqa'{''.join(f', {a!r}' for a in extra)}],\n"
              "            stdout=log, stderr=subprocess.STDOUT, env={**os.environ, 'CUDA_VISIBLE_DEVICES': str(gpu)}))\n"
              "    while any(p.poll() is None for p in procs):      # progress into the main log every 10 min\n"
              "        time.sleep(600)\n"
@@ -107,6 +107,12 @@ NOTEBOOKS = {
         "and on the question alone. Passes if LiDAR recovers most of step 0's gap (MCAN: 59.5 vs 55.2). "
         "About 5–6 h for the LiDAR run on a T4.",
         ["nqa_mcan.py", "nqa_gpt2.py"], "nqa_gpt2.py", [0]),
+    "nqa_step1b.ipynb": notebook(
+        "NuScenes-QA step 1b: GPT-2 + LoRA server, question-only vs. LiDAR",
+        "Step 1 with rank-16 LoRA adapters on GPT-2 (backbone weights frozen). Step 1's fully frozen GPT-2 "
+        "underfit (LiDAR 49.7 / question-only 46.7 vs MCAN 59.5 / 55.2). Passes if LiDAR reaches ~58.5 and "
+        "question-only ~55. About 5–6 h on a T4.",
+        ["nqa_mcan.py", "nqa_gpt2.py"], "nqa_gpt2.py", [0], extra=("--lora", "16"), tag="nqa_gpt2_lora16"),
 }
 for name, nb in NOTEBOOKS.items():
     json.dump(nb, open(f"{ROOT}/kaggle/{name}", "w"), indent=1)

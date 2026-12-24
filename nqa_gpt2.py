@@ -10,6 +10,10 @@ text, and a linear head on the last text token's hidden state gives the answer
                 feature + standardized box[:7]); empty slots are masked out
   --vis none  : no soft tokens, question only
 
+  --lora R    : add rank-R LoRA adapters to every GPT-2 attention/MLP projection.
+                Backbone weights stay frozen; the adapters are server-side, like the
+                projector (step 1 showed a fully frozen GPT-2 underfits this task).
+
 Uncompressed upper bound and zero-byte floor for the EMMI rate-accuracy curve.
 Step 0 (MCAN) gave 59.5 vs 55.2; this passes if lidar recovers most of that gap.
 
@@ -44,6 +48,8 @@ parser.add_argument("--llm", default="gpt2")
 parser.add_argument("--epochs", type=int, default=5)
 parser.add_argument("--batch-size", type=int, default=64)
 parser.add_argument("--lr", type=float, default=1e-4)
+parser.add_argument("--lora", type=int, default=0, help="LoRA rank on GPT-2 projections (0 = fully frozen)")
+parser.add_argument("--grad-clip", type=float, default=1.0)
 parser.add_argument("--eval-batch", type=int, default=256)
 parser.add_argument("--limit", type=int, default=0, help="smoke test: first N cached scenes only")
 parser.add_argument("--max-steps", type=int, default=0, help="smoke test: stop each epoch after N steps")
@@ -98,12 +104,29 @@ print(f"train {len(qa['train'])} / val {len(qa['val'])} questions, vis={args.vis
 
 # ── server: projector → frozen LLM → answer head ────────────────────────────
 
+class LoRA(nn.Module):
+    """Frozen GPT-2 Conv1D (y = x W + b, W: [in, out]) plus a trainable low-rank update x A B."""
+    def __init__(self, base, r, alpha=None):
+        super().__init__()
+        d_in, d_out = base.weight.shape
+        self.base, self.scale = base, (alpha or 2 * r) / r
+        self.A = nn.Parameter(torch.randn(d_in, r) / math.sqrt(d_in))
+        self.B = nn.Parameter(torch.zeros(r, d_out))                     # starts as the frozen model
+
+    def forward(self, x):
+        return self.base(x) + (x @ self.A.to(x.dtype)) @ self.B.to(x.dtype) * self.scale
+
+
 class Server(nn.Module):
     def __init__(self, n_ans):
         super().__init__()
         self.llm = AutoModel.from_pretrained(args.llm)          # no LM head: only hidden states are used
         for p in self.llm.parameters():
             p.requires_grad = False
+        if args.lora:
+            for blk in self.llm.h:
+                blk.attn.c_attn, blk.attn.c_proj = LoRA(blk.attn.c_attn, args.lora), LoRA(blk.attn.c_proj, args.lora)
+                blk.mlp.c_fc, blk.mlp.c_proj = LoRA(blk.mlp.c_fc, args.lora), LoRA(blk.mlp.c_proj, args.lora)
         d = self.llm.config.hidden_size
         self.proj = nn.Sequential(nn.Linear(FEAT_DIM + BOX_DIM, d), nn.GELU(), nn.Linear(d, d))
         self.head = nn.Sequential(nn.LayerNorm(d), nn.Linear(d, n_ans))   # GPT-2 hidden states have outlier dims
@@ -163,6 +186,8 @@ for epoch in range(args.epochs):
         loss = F.cross_entropy(out.float(), a_ix)
         opt.zero_grad(set_to_none=True)
         scaler.scale(loss).backward()
+        scaler.unscale_(opt)
+        nn.utils.clip_grad_norm_(trainable, args.grad_clip)
         scaler.step(opt); scaler.update(); sched.step()
         loss_sum += loss.detach()
         if epoch == 0 and b == 200:
@@ -175,11 +200,12 @@ for epoch in range(args.epochs):
     history.append(entry)
     print(f"epoch {epoch + 1}: {entry}", flush=True)
 
-result = {"server": f"frozen {args.llm}", "vis": args.vis, "seed": args.seed, "epochs": args.epochs,
+server_name = f"{args.llm}-lora{args.lora}" if args.lora else args.llm
+result = {"server": f"{args.llm} + LoRA r={args.lora}" if args.lora else f"frozen {args.llm}", "vis": args.vis, "seed": args.seed, "epochs": args.epochs,
           "lr": args.lr, "batch_size": bs, "amp": amp, "limit": args.limit,
           "final_val": history[-1]["val"], "history": history,
           "n_trainable": sum(p.numel() for p in trainable)}
 os.makedirs(args.out, exist_ok=True)
-path = f"{args.out}/{args.llm}_{args.vis}_seed{args.seed}{'_smoke' if args.limit else ''}.json"
+path = f"{args.out}/{server_name}_{args.vis}_seed{args.seed}{'_smoke' if args.limit else ''}.json"
 json.dump(result, open(path, "w"), indent=2)
 print(f"FINAL val overall {result['final_val']['Overall']:.2f}  → {path}")
