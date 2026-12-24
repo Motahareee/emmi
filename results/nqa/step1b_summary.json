@@ -1,0 +1,9 @@
+{
+  "source": "Kaggle T4x2 run of kaggle/nqa_step1b.ipynb (commit 80bfc2a), seed 0, final epoch (5) val, transcribed from the run log",
+  "server": "GPT-2 (124M, backbone frozen) + rank-16 LoRA on attn/MLP projections, projector + LayerNorm/linear head, lr 1e-4 AdamW cosine, grad clip 1.0, batch 64",
+  "lidar": {"Overall": 58.13, "comparison": 69.19, "count": 21.96, "exist": 83.29, "object": 49.12, "status": 57.39,
+            "by_epoch_overall": [55.83, 56.22, 57.24, 58.09, 58.13], "final_train_loss": 0.9102, "peak_mem_gb": 12.17, "seconds": 21712},
+  "none":  {"Overall": 55.65, "comparison": 68.12, "count": 19.24, "exist": 82.29, "object": 45.32, "status": 52.63,
+            "by_epoch_overall": [54.79, 55.07, 55.39, 55.63, 55.65], "final_train_loss": 1.0325, "seconds": 6712},
+  "verdict": "near pass: question-only matches MCAN (55.65 vs 55.21); LiDAR 58.13 vs MCAN 59.49, scene gain 2.5 vs 4.3 pts; LiDAR still rising at the end of the schedule"
+}
