@@ -188,7 +188,8 @@ class LayerNorm(nn.Module):
         super().__init__()
         self.eps, self.a_2, self.b_2 = eps, nn.Parameter(torch.ones(size)), nn.Parameter(torch.zeros(size))
 
-    def forward(self, x):
+    def forward(self, x):                                                # fp32: std overflows fp16 under AMP
+        x = x.float()
         return self.a_2 * (x - x.mean(-1, keepdim=True)) / (x.std(-1, keepdim=True) + self.eps) + self.b_2
 
 
@@ -247,7 +248,7 @@ class AttFlat(nn.Module):
 
     def forward(self, x, m):
         att = F.softmax(self.mlp(x).float().masked_fill(m.squeeze(1).squeeze(1).unsqueeze(2), -1e9), dim=1)
-        return self.linear_merge((att.to(x.dtype) * x).sum(1))
+        return self.linear_merge((att * x.float()).sum(1))                # fp32 pooling over 100 objects
 
 
 class Net(nn.Module):
@@ -305,7 +306,7 @@ def evaluate():
 
 
 g = torch.Generator(device="cpu").manual_seed(args.seed)
-step, lr_base, history, t0 = 0, 1e-4, [], time.time()
+step, lr_base, history, t0, n_skipped = 0, 1e-4, [], time.time(), 0
 net.train()
 for epoch in range(args.epochs):
     if epoch in (10, 12):
@@ -321,6 +322,9 @@ for epoch in range(args.epochs):
         with torch.autocast(dev.type, enabled=amp):
             out = net(*scene_batch(s_ix), q_ix)
         loss = F.cross_entropy(out.float(), a_ix, reduction="sum")
+        if not torch.isfinite(loss):                                    # skip the batch, count it
+            n_skipped += 1
+            continue
         opt.zero_grad(set_to_none=True)
         scaler.scale(loss).backward()
         scaler.step(opt); scaler.update()
@@ -329,13 +333,17 @@ for epoch in range(args.epochs):
             per = (time.time() - t0) / 201
             print(f"  {per * 1000:.0f} ms/step → ~{per * steps_per_epoch * args.epochs / 3600:.1f} h for {args.epochs} epochs", flush=True)
     entry = {"epoch": epoch + 1, "loss": round(loss_sum.item() / (steps_per_epoch * bs), 4),
-             "lr": lr_at(step, lr_base), "elapsed_s": round(time.time() - t0)}
-    if epoch % args.eval_every == 0 or epoch + 1 == args.epochs:
+             "lr": lr_at(step, lr_base), "elapsed_s": round(time.time() - t0), "skipped": n_skipped}
+    diverged = not all(torch.isfinite(p).all() for p in net.parameters())
+    if epoch % args.eval_every == 0 or epoch + 1 == args.epochs or diverged:
         entry["val"] = evaluate()
     history.append(entry)
     print(f"epoch {epoch + 1}: {entry}", flush=True)
+    if diverged:                                                        # don't burn GPU hours on NaN weights
+        print("weights are non-finite, stopping", flush=True)
+        break
 
-result = {"vis": args.vis, "compression": compression, "seed": args.seed, "epochs": args.epochs, "amp": amp, "limit": args.limit,
+result = {"vis": args.vis, "compression": compression, "seed": args.seed, "epochs": args.epochs, "diverged": diverged, "amp": amp, "limit": args.limit,
           "final_val": history[-1]["val"], "history": history,
           "n_params": sum(p.numel() for p in net.parameters())}
 os.makedirs(args.out, exist_ok=True)
