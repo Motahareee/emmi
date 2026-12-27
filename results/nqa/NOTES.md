@@ -1,0 +1,54 @@
+# NuScenes-QA experiment log: what went wrong and how it was fixed
+
+References: MCAN-small LiDAR 59.5, question-only 55.2 (our step 0); edge payload uncompressed ≈ 95 KB/scene.
+
+## Step 0 — MCAN-small reproduction (`nqa_step0.ipynb`, f45d5fa → a77cdba)
+
+| Problem | Cause | Fix |
+|---|---|---|
+| CPU smoke test killed | MCAN at batch 128 exceeds the 8 GB sandbox | smoke tests use small batches; `python -u` so output isn't buffered |
+| fp16 overflow in attention masking | `masked_fill(-1e9)` is out of fp16 range | scores masked and softmaxed in fp32 |
+| Data download step never deleted the zip | `SystemExit("msg")` exits with code 1, so `&& rm` was skipped | print, then `SystemExit(0)` |
+| No progress visible on Kaggle until a run finished | subprocess logs go to files | main cell prints the last log line of each job every 10 min |
+| Seed 2 missing | 12 h Kaggle limit; 2 seeds × ~4 h per GPU pair + setup | reported 2 seeds (59.3 / 59.7, 55.2 / 55.3); output is kept on timeout |
+
+Finding: question-only floor is 55.2, stronger than the paper's 53.4, so the scene adds only 4.3 points (mostly object +11, status +7; comparison gains nothing).
+
+## Step 1 — frozen GPT-2 server (`nqa_step1.ipynb`, 7965fe8 → c366dbe)
+
+| Problem | Cause | Fix |
+|---|---|---|
+| OOM in smoke test | causal-LM head computed 50K-vocab logits that were never used | `AutoModel` (hidden states only) |
+| Eval OOM on CPU | eval batch 256 | `--eval-batch` |
+| Question-only loss stuck ≈ 9.7 | GPT-2 last hidden states have huge outlier dimensions | LayerNorm before the answer head |
+| **Result: 49.7 LiDAR / 46.7 question-only** | fully frozen GPT-2 underfits; even question-only is 8.5 points below MCAN | → step 1b. COCO had hidden this because that task is nearly solvable at the edge |
+
+## Step 1b — GPT-2 + rank-16 LoRA (`nqa_step1b.ipynb`, 80bfc2a → 3109a9f)
+
+Backbone weights stay frozen; LoRA adapters, projector and head are server-side and trainable. Added grad clipping 1.0.
+Result: **58.1 LiDAR / 55.7 question-only** (+2.5 from the scene), still rising at epoch 5. The edge interface is unchanged, so the server is swappable (MCAN ↔ GPT-2+LoRA).
+
+## Step 2 — PCA edge compression + MCAN (`nqa_step2_pca.ipynb`)
+
+PCA fit on train scenes only, per object [512-d feature; standardized box], fp16 coefficients, decoded at the server.
+
+| Version | Problem | Cause | Fix |
+|---|---|---|---|
+| v1 (6f8c369) | loss → NaN at epoch 7 (d=32) and 8 (d=8); weights NaN, final 1.5% (chance-level) | fp16 overflow under AMP (input scale ruled out: reconstructed features have the same magnitude as raw) | v2: custom LayerNorm and AttFlat pooling in fp32; skip and count non-finite batches; stop early if weights go NaN |
+| v2 (0f9f8f1) | finished, but from epoch 8 non-finite batches skipped: d=8 up to 88% per epoch, d=32 ~5%; logged loss looked artificially low (0.106) | `q @ k` still multiplied in fp16 and cast afterwards, overflowing as weights grow; loss averaged over all steps incl. skipped | v3 (4f46f89): `q.float() @ k.float()`; loss averaged over non-skipped steps only |
+| v3 | pending (rerun) | | |
+
+v2 results (lower bound; clean through epoch 7 with identical numbers):
+
+| Payload | Val | Scene gain kept |
+|---|---|---|
+| 95 KB (uncompressed) | 59.5 | 100% |
+| 5.8 KB (PCA-32, 16×) | 57.7 | 59% |
+| 1.4 KB (PCA-8, 65×) | 57.2 | 46% |
+| 0 B (question only) | 55.2 | 0% |
+
+## Lessons
+
+- Check the edge-only / question-only floor first: it decides whether the task can show anything (COCO couldn't).
+- Mixed precision: every reduction or matmul whose output can grow (q·k, std, pooled sums) belongs in fp32 on T4 fp16; log skipped steps so silent degradation is visible.
+- Report final-epoch val (no test split), so a run that degrades late can't be rescued by model selection: fix the run instead.
