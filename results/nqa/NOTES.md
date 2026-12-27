@@ -38,6 +38,12 @@ PCA fit on train scenes only, per object [512-d feature; standardized box], fp16
 | v2 (0f9f8f1) | finished, but from epoch 8 non-finite batches skipped: d=8 up to 88% per epoch, d=32 ~5%; logged loss looked artificially low (0.106) | `q @ k` still multiplied in fp16 and cast afterwards, overflowing as weights grow; loss averaged over all steps incl. skipped | v3 (4f46f89): `q.float() @ k.float()`; loss averaged over non-skipped steps only |
 | v3 | pending (rerun) | | |
 
+## Step 3 — same edge latent, swapped server (`nqa_step3_swap.ipynb`)
+
+PCA moved to `nqa_pca.py`, shared by both servers (MCAN CPU smoke result unchanged by the refactor: 39.33 before and after).
+GPU 0: GPT-2 + LoRA on PCA-32 (vs 58.1 uncompressed / 55.7 question-only). GPU 1: MCAN PCA-8 v3 rerun.
+PCA-32 MCAN is not rerun: only ~5% of batches skipped, val flat 57.8 (epoch 7, 0 skips) → 57.7 → 57.7.
+
 v2 results (lower bound; clean through epoch 7 with identical numbers):
 
 | Payload | Val | Scene gain kept |

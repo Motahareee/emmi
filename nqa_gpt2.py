@@ -38,6 +38,8 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
+from nqa_pca import pca_roundtrip
+
 parser = argparse.ArgumentParser()
 parser.add_argument("--data-dir", required=True)
 parser.add_argument("--cache-dir", required=True)
@@ -48,6 +50,7 @@ parser.add_argument("--llm", default="gpt2")
 parser.add_argument("--epochs", type=int, default=5)
 parser.add_argument("--batch-size", type=int, default=64)
 parser.add_argument("--lr", type=float, default=1e-4)
+parser.add_argument("--pca", type=int, default=0, help="EMMI edge compression: D fp16 PCA coefficients per object")
 parser.add_argument("--lora", type=int, default=0, help="LoRA rank on GPT-2 projections (0 = fully frozen)")
 parser.add_argument("--grad-clip", type=float, default=1.0)
 parser.add_argument("--eval-batch", type=int, default=256)
@@ -91,9 +94,13 @@ def encode(split):
 
 
 data = {s: encode(s) for s in ("train", "val")}
+compression = None
 if args.vis == "lidar":
     feats = torch.from_numpy(np.load(args.cache_dir + "/feats.npy", mmap_mode="r")[:len(tokens)].copy()).to(dev)
     boxes = torch.from_numpy(np.load(args.cache_dir + "/boxes.npy")[:len(tokens)]).to(dev)
+    if args.pca:                                                        # edge encode + server decode, in place
+        compression = pca_roundtrip(feats, boxes, data["train"][2], args.pca)
+        print("PCA edge compression:", compression)
     present = feats.abs().sum(-1) > 0                                   # [S, N_OBJ], as MCAN's make_mask
     train_scenes = torch.unique(data["train"][2])
     b = boxes[train_scenes][present[train_scenes]]                      # real objects in train scenes only
@@ -201,11 +208,11 @@ for epoch in range(args.epochs):
     print(f"epoch {epoch + 1}: {entry}", flush=True)
 
 server_name = f"{args.llm}-lora{args.lora}" if args.lora else args.llm
-result = {"server": f"{args.llm} + LoRA r={args.lora}" if args.lora else f"frozen {args.llm}", "vis": args.vis, "seed": args.seed, "epochs": args.epochs,
+result = {"compression": compression, "server": f"{args.llm} + LoRA r={args.lora}" if args.lora else f"frozen {args.llm}", "vis": args.vis, "seed": args.seed, "epochs": args.epochs,
           "lr": args.lr, "batch_size": bs, "amp": amp, "limit": args.limit,
           "final_val": history[-1]["val"], "history": history,
           "n_trainable": sum(p.numel() for p in trainable)}
 os.makedirs(args.out, exist_ok=True)
-path = f"{args.out}/{server_name}_{args.vis}_seed{args.seed}{'_smoke' if args.limit else ''}.json"
+path = f"{args.out}/{server_name}_{args.vis}{f'_pca{args.pca}' if args.pca else ''}_seed{args.seed}{'_smoke' if args.limit else ''}.json"
 json.dump(result, open(path, "w"), indent=2)
 print(f"FINAL val overall {result['final_val']['Overall']:.2f}  → {path}")

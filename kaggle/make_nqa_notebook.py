@@ -34,7 +34,8 @@ SETUP_MD = ("Settings: **Accelerator = GPU T4 x2**, **Internet = on**. Then *Sav
 
 def notebook(title, about, scripts, runner, seeds, extra=(), tag=None,
              jobs=(('lidar', ('--vis', 'lidar')), ('none', ('--vis', 'none')))):
-    """runner: training script; the two jobs (label, args) run one per GPU, in parallel, for each seed."""
+    """runner: training script; the two jobs (label, args[, script]) run one per GPU, in parallel, for each
+    seed. A job's own script overrides runner (e.g. MCAN on one GPU, GPT-2 on the other)."""
     stem = tag or runner[:-3]
     cells = [
         md(f"# {title}\n\n" + SETUP_MD + about +
@@ -67,19 +68,19 @@ def notebook(title, about, scripts, runner, seeds, extra=(), tag=None,
              "if not attached:\n"
              "    !python3 -u nqa_mcan.py --data-dir $DATA --cache-dir $CACHE --prep-only && rm -f $DATA/features.zip"),
         code(f"# {jobs[0][0]} on GPU 0 and {jobs[1][0]} on GPU 1, in parallel, one seed at a time\n"
-             f"JOBS = {[(label, list(a) + list(extra)) for label, a in jobs]}\n"
+             f"JOBS = {[(j[0], j[2] if len(j) > 2 else runner, list(j[1]) + list(extra)) for j in jobs]}\n"
              "import subprocess, time\n"
              "for seed in SEEDS:\n"
              "    procs = []\n"
-             "    for gpu, (label, job_args) in enumerate(JOBS):\n"
+             "    for gpu, (label, script, job_args) in enumerate(JOBS):\n"
              f"        log = open(f'logs/{stem}_{{label}}_seed{{seed}}.log', 'w')\n"
              "        procs.append(subprocess.Popen(\n"
-             f"            ['python3', '-u', '{runner}', '--data-dir', DATA, '--cache-dir', CACHE,\n"
+             "            ['python3', '-u', script, '--data-dir', DATA, '--cache-dir', CACHE,\n"
              "             '--seed', str(seed), '--out', 'results/nqa', *job_args],\n"
              "            stdout=log, stderr=subprocess.STDOUT, env={**os.environ, 'CUDA_VISIBLE_DEVICES': str(gpu)}))\n"
              "    while any(p.poll() is None for p in procs):      # progress into the main log every 10 min\n"
              "        time.sleep(600)\n"
-             "        for label, _ in JOBS:\n"
+             "        for label, *_ in JOBS:\n"
              f"            lines = open(f'logs/{stem}_{{label}}_seed{{seed}}.log').read().splitlines()\n"
              "            print(time.strftime('%H:%M'), label, seed, '|', (lines[-1] if lines else '')[:300], flush=True)\n"
              f"    !tail -n 3 logs/{stem}_*_seed{{seed}}.log"),
@@ -104,19 +105,19 @@ NOTEBOOKS = {
     "nqa_step0.ipynb": notebook(
         "NuScenes-QA step 0: question-only vs. LiDAR (MCAN-small)",
         "Reproduces the published baselines (question-only 53.4, CenterPoint LiDAR 59.5 on val) over seeds 0/1/2.",
-        ["nqa_mcan.py"], "nqa_mcan.py", [0, 1, 2]),
+        ["nqa_pca.py", "nqa_mcan.py"], "nqa_mcan.py", [0, 1, 2]),
     "nqa_step1.ipynb": notebook(
         "NuScenes-QA step 1: frozen GPT-2 server, question-only vs. LiDAR",
         "EMMI's server design (trainable projector → frozen GPT-2 → answer head) on the uncompressed object set "
         "and on the question alone. Passes if LiDAR recovers most of step 0's gap (MCAN: 59.5 vs 55.2). "
         "About 5–6 h for the LiDAR run on a T4.",
-        ["nqa_mcan.py", "nqa_gpt2.py"], "nqa_gpt2.py", [0]),
+        ["nqa_pca.py", "nqa_mcan.py", "nqa_gpt2.py"], "nqa_gpt2.py", [0]),
     "nqa_step1b.ipynb": notebook(
         "NuScenes-QA step 1b: GPT-2 + LoRA server, question-only vs. LiDAR",
         "Step 1 with rank-16 LoRA adapters on GPT-2 (backbone weights frozen). Step 1's fully frozen GPT-2 "
         "underfit (LiDAR 49.7 / question-only 46.7 vs MCAN 59.5 / 55.2). Passes if LiDAR reaches ~58.5 and "
         "question-only ~55. About 5–6 h on a T4.",
-        ["nqa_mcan.py", "nqa_gpt2.py"], "nqa_gpt2.py", [0], extra=("--lora", "16"), tag="nqa_gpt2_lora16"),
+        ["nqa_pca.py", "nqa_mcan.py", "nqa_gpt2.py"], "nqa_gpt2.py", [0], extra=("--lora", "16"), tag="nqa_gpt2_lora16"),
     "nqa_step2_pca.ipynb": notebook(
         "NuScenes-QA step 2: PCA edge compression, MCAN server",
         "Each detected object (512-d feature + 7-d box) is compressed at the edge to D fp16 PCA coefficients "
@@ -126,8 +127,17 @@ NOTEBOOKS = {
         "v2: LayerNorm and AttFlat pooling in fp32 (v1 diverged to NaN under fp16 AMP at epochs 7-8), "
         "non-finite batches skipped and counted, early stop if weights go non-finite. "
         "v3: attention q·k in fp32 (v2 still skipped up to 88% of batches per epoch after epoch 8).",
-        ["nqa_mcan.py"], "nqa_mcan.py", [0], tag="nqa_mcan_pca",
+        ["nqa_pca.py", "nqa_mcan.py"], "nqa_mcan.py", [0], tag="nqa_mcan_pca",
         jobs=(("pca8", ("--vis", "lidar", "--pca", "8")), ("pca32", ("--vis", "lidar", "--pca", "32")))),
+    "nqa_step3_swap.ipynb": notebook(
+        "NuScenes-QA step 3: same edge latent, swapped server",
+        "GPU 0: GPT-2 + rank-16 LoRA server on the PCA-32 latent (~5.8 KB per scene), the same edge output step 2 "
+        "fed to MCAN (57.7). References: GPT-2 + LoRA uncompressed 58.1, question-only 55.7 (step 1b). "
+        "GPU 1: clean rerun of MCAN on PCA-8 (~1.4 KB) with fp32 attention scores; step 2 v2 skipped up to 88% of "
+        "batches per epoch under fp16. About 5-6 h on a T4.",
+        ["nqa_pca.py", "nqa_mcan.py", "nqa_gpt2.py"], "nqa_gpt2.py", [0], tag="nqa_swap",
+        jobs=(("gpt2lora_pca32", ("--vis", "lidar", "--pca", "32", "--lora", "16")),
+              ("mcan_pca8", ("--vis", "lidar", "--pca", "8"), "nqa_mcan.py"))),
 }
 for name, nb in NOTEBOOKS.items():
     json.dump(nb, open(f"{ROOT}/kaggle/{name}", "w"), indent=1)
