@@ -138,6 +138,14 @@ NOTEBOOKS = {
         ["nqa_pca.py", "nqa_mcan.py", "nqa_gpt2.py"], "nqa_gpt2.py", [0], tag="nqa_swap",
         jobs=(("gpt2lora_pca32", ("--vis", "lidar", "--pca", "32", "--lora", "16")),
               ("mcan_pca8", ("--vis", "lidar", "--pca", "8"), "nqa_mcan.py"))),
+    "nqa_step4_pca8.ipynb": notebook(
+        "NuScenes-QA step 4: both servers on the PCA-8 latent",
+        "Completes the servers × budgets grid at ~1.4 KB per scene. GPU 0: MCAN-small, v4 (attention q·k outside "
+        "autocast; v3 crashed, v2 skipped up to 88% of batches). GPU 1: GPT-2 + rank-16 LoRA. Step 3 gave GPT-2 + "
+        "LoRA 57.6 on PCA-32 (uncompressed 58.1, question-only 55.7). About 6 h on a T4.",
+        ["nqa_pca.py", "nqa_mcan.py", "nqa_gpt2.py"], "nqa_gpt2.py", [0], tag="nqa_pca8",
+        jobs=(("mcan_pca8", ("--vis", "lidar", "--pca", "8"), "nqa_mcan.py"),
+              ("gpt2lora_pca8", ("--vis", "lidar", "--pca", "8", "--lora", "16")))),
 }
 for name, nb in NOTEBOOKS.items():
     json.dump(nb, open(f"{ROOT}/kaggle/{name}", "w"), indent=1)

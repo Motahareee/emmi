@@ -36,7 +36,8 @@ PCA fit on train scenes only, per object [512-d feature; standardized box], fp16
 |---|---|---|---|
 | v1 (6f8c369) | loss → NaN at epoch 7 (d=32) and 8 (d=8); weights NaN, final 1.5% (chance-level) | fp16 overflow under AMP (input scale ruled out: reconstructed features have the same magnitude as raw) | v2: custom LayerNorm and AttFlat pooling in fp32; skip and count non-finite batches; stop early if weights go NaN |
 | v2 (0f9f8f1) | finished, but from epoch 8 non-finite batches skipped: d=8 up to 88% per epoch, d=32 ~5%; logged loss looked artificially low (0.106) | `q @ k` still multiplied in fp16 and cast afterwards, overflowing as weights grow; loss averaged over all steps incl. skipped | v3 (4f46f89): `q.float() @ k.float()`; loss averaged over non-skipped steps only |
-| v3 | pending (rerun) | | |
+| v3 (4f46f89, run in step 3) | MCAN PCA-8 crashed at the first step: `value cannot be converted to type c10::Half` in `masked_fill(-1e9)` | autocast recasts every matmul to fp16 even when its inputs are `.float()`, so v3's scores were fp16 again (v2's `(q @ k).float()` was at least fp32 for the mask). CPU smoke tests run without AMP, so they couldn't catch it | v4: q·k inside `torch.autocast(enabled=False)`; verified on CPU with bf16 autocast that scores are now fp32 (v3 code gives bf16) |
+| v4 | pending (step 4) | | |
 
 v2 results (lower bound; clean through epoch 7 with identical numbers):
 
@@ -53,8 +54,12 @@ PCA moved to `nqa_pca.py`, shared by both servers (MCAN CPU smoke result unchang
 GPU 0: GPT-2 + LoRA on PCA-32 (vs 58.1 uncompressed / 55.7 question-only). GPU 1: MCAN PCA-8 v3 rerun.
 PCA-32 MCAN is not rerun: only ~5% of batches skipped, val flat 57.8 (epoch 7, 0 skips) → 57.7 → 57.7.
 
+Result: **GPT-2 + LoRA on PCA-32 = 57.63** (uncompressed 58.13, question-only 55.65) → keeps 80% of its scene gain
+at 16× less data; no instability (GPT-2 script uses grad clipping and HF attention). MCAN PCA-8 crashed (v3 bug above).
+
 ## Lessons
 
 - Check the edge-only / question-only floor first: it decides whether the task can show anything (COCO couldn't).
 - Mixed precision: every reduction or matmul whose output can grow (q·k, std, pooled sums) belongs in fp32 on T4 fp16; log skipped steps so silent degradation is visible.
+- A CPU smoke test without AMP does not test the AMP path: check dtypes under CPU bf16 autocast instead.
 - Report final-epoch val (no test split), so a run that degrades late can't be rescued by model selection: fix the run instead.

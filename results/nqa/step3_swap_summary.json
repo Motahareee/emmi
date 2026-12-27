@@ -1,0 +1,8 @@
+{"source": "Kaggle T4x2 run of kaggle/nqa_step3_swap.ipynb (commit f341d6f), seed 0, final-epoch val, transcribed from the run log",
+ "gpt2_lora16_pca32": {"payload_bytes": 5792, "final": 57.63,
+   "val_by_epoch": {"1": 55.65, "2": 56.03, "3": 56.98, "4": 57.68, "5": 57.63},
+   "by_type": {"comparison": 68.62, "count": 21.53, "exist": 82.82, "object": 48.43, "status": 57.13},
+   "peak_mem_gb": 12.16, "seconds": 22178,
+   "references": {"gpt2_lora16_uncompressed": 58.13, "gpt2_lora16_question_only": 55.65},
+   "scene_gain_kept": 0.80},
+ "mcan_pca8": {"status": "crashed at step 0: v3 attention scores still fp16 under autocast, masked_fill(-1e9) overflow; fixed in v4"}}

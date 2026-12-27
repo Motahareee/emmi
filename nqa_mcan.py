@@ -183,7 +183,8 @@ class MHAtt(nn.Module):
         b = q.size(0)
         split = lambda x: x.view(b, -1, HEADS, HID // HEADS).transpose(1, 2)
         v, k, q = split(self.linear_v(v)), split(self.linear_k(k)), split(self.linear_q(q))
-        scores = (q.float() @ k.float().transpose(-2, -1)) / math.sqrt(q.size(-1))   # fp32: q·k and -1e9 overflow fp16
+        with torch.autocast(q.device.type, enabled=False):              # autocast would recast the matmul to fp16
+            scores = (q.float() @ k.float().transpose(-2, -1)) / math.sqrt(q.size(-1))   # fp32: q·k and -1e9 overflow fp16
         att = self.dropout(F.softmax(scores.masked_fill(mask, -1e9), dim=-1)).to(v.dtype)
         return self.linear_merge((att @ v).transpose(1, 2).reshape(b, -1, HID))
 
