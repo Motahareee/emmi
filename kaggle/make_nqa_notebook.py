@@ -124,7 +124,8 @@ NOTEBOOKS = {
         "D = 8 (~1.5 KB per scene) and D = 32 (~5.8 KB) vs. ~95 KB uncompressed. "
         "References from step 0: LiDAR 59.5, question-only 55.2. About 4 h on a T4. "
         "v2: LayerNorm and AttFlat pooling in fp32 (v1 diverged to NaN under fp16 AMP at epochs 7-8), "
-        "non-finite batches skipped and counted, early stop if weights go non-finite.",
+        "non-finite batches skipped and counted, early stop if weights go non-finite. "
+        "v3: attention q·k in fp32 (v2 still skipped up to 88% of batches per epoch after epoch 8).",
         ["nqa_mcan.py"], "nqa_mcan.py", [0], tag="nqa_mcan_pca",
         jobs=(("pca8", ("--vis", "lidar", "--pca", "8")), ("pca32", ("--vis", "lidar", "--pca", "32")))),
 }

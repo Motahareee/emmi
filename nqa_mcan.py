@@ -212,7 +212,7 @@ class MHAtt(nn.Module):
         b = q.size(0)
         split = lambda x: x.view(b, -1, HEADS, HID // HEADS).transpose(1, 2)
         v, k, q = split(self.linear_v(v)), split(self.linear_k(k)), split(self.linear_q(q))
-        scores = (q @ k.transpose(-2, -1)).float() / math.sqrt(q.size(-1))   # fp32: -1e9 overflows fp16
+        scores = (q.float() @ k.float().transpose(-2, -1)) / math.sqrt(q.size(-1))   # fp32: q·k and -1e9 overflow fp16
         att = self.dropout(F.softmax(scores.masked_fill(mask, -1e9), dim=-1)).to(v.dtype)
         return self.linear_merge((att @ v).transpose(1, 2).reshape(b, -1, HID))
 
@@ -312,6 +312,7 @@ for epoch in range(args.epochs):
     if epoch in (10, 12):
         lr_base *= 0.2
     perm = torch.randperm(n_train, generator=g).to(dev)
+    skipped_before = n_skipped
     loss_sum = torch.zeros((), device=dev)
     for b in range(steps_per_epoch):
         i = perm[b * bs:(b + 1) * bs]
@@ -332,7 +333,7 @@ for epoch in range(args.epochs):
         if epoch == 0 and b == 200:
             per = (time.time() - t0) / 201
             print(f"  {per * 1000:.0f} ms/step → ~{per * steps_per_epoch * args.epochs / 3600:.1f} h for {args.epochs} epochs", flush=True)
-    entry = {"epoch": epoch + 1, "loss": round(loss_sum.item() / (steps_per_epoch * bs), 4),
+    entry = {"epoch": epoch + 1, "loss": round(loss_sum.item() / (max(1, steps_per_epoch - (n_skipped - skipped_before)) * bs), 4),
              "lr": lr_at(step, lr_base), "elapsed_s": round(time.time() - t0), "skipped": n_skipped}
     diverged = not all(torch.isfinite(p).all() for p in net.parameters())
     if epoch % args.eval_every == 0 or epoch + 1 == args.epochs or diverged:

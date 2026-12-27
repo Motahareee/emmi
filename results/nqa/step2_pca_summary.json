@@ -1,0 +1,7 @@
+{"source": "Kaggle T4x2 run of kaggle/nqa_step2_pca.ipynb v2 (commit 0f9f8f1), MCAN-small, seed 0, final-epoch val, transcribed from the run log",
+ "caveat": "fp16 instability from epoch 8: non-finite batches skipped (pca8 7668 total, up to 88% per epoch at epochs 9-10; pca32 1579 total). v1 (6f8c369) diverged to NaN at epochs 7-8.",
+ "references": {"lidar_uncompressed": 59.49, "question_only": 55.21, "full_bytes": 94646},
+ "pca8":  {"payload_bytes": 1449, "final": 57.19, "val_by_epoch": {"1": 53.84, "4": 56.49, "7": 57.24, "10": 56.63, "13": 57.19},
+           "by_type": {"comparison": 67.54, "count": 20.5, "exist": 83.31, "object": 48.48, "status": 55.53}},
+ "pca32": {"payload_bytes": 5792, "final": 57.73, "val_by_epoch": {"1": 53.88, "4": 56.69, "7": 57.77, "10": 57.7, "13": 57.73},
+           "by_type": {"comparison": 67.14, "count": 20.39, "exist": 83.78, "object": 49.95, "status": 56.74}}}
