@@ -70,6 +70,15 @@ Clean run, no problems. Final grid (seed 0 except the MCAN uncompressed/question
 i.e. what the latent carries does not depend on which server reads it. Seed noise for MCAN is ~0.4 (59.3 vs 59.7),
 so server-vs-server differences are within noise; compressed-vs-question-only gaps (1.2–2.5) are not.
 
+## Step 5 — camera features for fusion (`nqa_camera_features.ipynb`)
+
+Authors released LiDAR (CenterPoint) features only, so camera is encoded by us: CLIP ViT-B/32 (same edge encoder as
+COCO) on the 6 keyframe cameras per sample, full view squashed to 224² (center crop would drop ~45% of a 16:9 frame).
+Streams nuScenes "Keyframe blobs only" (10 parts, ~45 GB), no images on disk; resumable per part.
+Checked here on the real metadata + head of part 1: 34,149 samples / 204,894 images (exactly 6 each), preprocessing
+matches the HF CLIP processor (cosine 1.0), zero-shot "city street with cars" 0.94 vs cat/fruit/beach.
+Gate before fusion+compression: paper's fusion gain is only +0.9 over LiDAR (60.4 vs 59.5); need ≥ ~1 to proceed.
+
 ## Lessons
 
 - Check the edge-only / question-only floor first: it decides whether the task can show anything (COCO couldn't).

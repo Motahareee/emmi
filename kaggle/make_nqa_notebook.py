@@ -154,16 +154,14 @@ def camera_notebook():
     cells = [
         md("# NuScenes-QA camera features (CLIP ViT-B/32), one-off\n\n"
            "Settings: **Accelerator = GPU T4 x2** (one GPU is used), **Internet = on**.\n\n"
-           "1. Log in at nuscenes.org → Download → *Full dataset (v1.0)*. Copy the links (right-click → Copy link) "
-           "for **Trainval metadata** and every **Trainval keyframe blobs** part, and paste them below. "
-           "The links are personal and expire after a while, so paste fresh ones just before *Save & Run All*.\n"
+           "1. Requires a nuScenes account with the Terms of Use accepted (nuscenes.org). Downloads the Trainval "
+           "metadata (0.43 GB) and the 10 *Keyframe blobs only* parts (~42 GB), the same files as the website's links.\n"
            "2. When it finishes, turn the output folder `nqa_camera/` into a Kaggle dataset "
            "(*Output → New Dataset*) named `nqa-camera`; later notebooks attach it.\n\n"
            "Images are never written to disk: each archive is streamed, keyframe camera JPEGs are encoded and dropped."),
-        code("META_URL = ''        # Trainval metadata (v1.0-trainval_meta.tgz)\n"
-             "BLOB_URLS = [        # Trainval keyframe blobs, one link per part\n"
-             "]\n"
-             "assert META_URL and BLOB_URLS, 'paste your nuScenes links first'\n"
+        code("BASE = 'https://d36yt3mvayqw5m.cloudfront.net/public/v1.0'   # nuScenes Trainval download links\n"
+             "META_URL = f'{BASE}/v1.0-trainval_meta.tgz'\n"
+             "BLOB_URLS = [f'{BASE}/v1.0-trainval{i:02d}_keyframes.tgz' for i in range(1, 11)]\n"
              "open('urls.txt', 'w').write('\\n'.join(BLOB_URLS))\n"
              "!nvidia-smi -L\n!mkdir -p meta nqa_camera"),
         code("%%writefile nqa_camera.py\n" + open(f"{ROOT}/nqa_camera.py").read()),
