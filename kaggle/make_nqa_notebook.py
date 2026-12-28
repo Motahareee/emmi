@@ -147,6 +147,41 @@ NOTEBOOKS = {
         jobs=(("mcan_pca8", ("--vis", "lidar", "--pca", "8"), "nqa_mcan.py"),
               ("gpt2lora_pca8", ("--vis", "lidar", "--pca", "8", "--lora", "16")))),
 }
+
+
+def camera_notebook():
+    """One-off: CLIP camera features from nuScenes keyframes, streamed (your own signed download links)."""
+    cells = [
+        md("# NuScenes-QA camera features (CLIP ViT-B/32), one-off\n\n"
+           "Settings: **Accelerator = GPU T4 x2** (one GPU is used), **Internet = on**.\n\n"
+           "1. Log in at nuscenes.org → Download → *Full dataset (v1.0)*. Copy the links (right-click → Copy link) "
+           "for **Trainval metadata** and every **Trainval keyframe blobs** part, and paste them below. "
+           "The links are personal and expire after a while, so paste fresh ones just before *Save & Run All*.\n"
+           "2. When it finishes, turn the output folder `nqa_camera/` into a Kaggle dataset "
+           "(*Output → New Dataset*) named `nqa-camera`; later notebooks attach it.\n\n"
+           "Images are never written to disk: each archive is streamed, keyframe camera JPEGs are encoded and dropped."),
+        code("META_URL = ''        # Trainval metadata (v1.0-trainval_meta.tgz)\n"
+             "BLOB_URLS = [        # Trainval keyframe blobs, one link per part\n"
+             "]\n"
+             "assert META_URL and BLOB_URLS, 'paste your nuScenes links first'\n"
+             "open('urls.txt', 'w').write('\\n'.join(BLOB_URLS))\n"
+             "!nvidia-smi -L\n!mkdir -p meta nqa_camera"),
+        code("%%writefile nqa_camera.py\n" + open(f"{ROOT}/nqa_camera.py").read()),
+        code("# only sample_data.json is needed from the metadata archive\n"
+             "import tarfile, urllib.request, shutil\n"
+             "with urllib.request.urlopen(META_URL) as r, tarfile.open(fileobj=r, mode='r|*') as t:\n"
+             "    for m in t:\n"
+             "        if m.name.endswith('sample_data.json'):\n"
+             "            shutil.copyfileobj(t.extractfile(m), open('meta/sample_data.json', 'wb')); break\n"
+             "print('ok meta')"),
+        code("!python3 -u nqa_camera.py --meta meta --urls urls.txt --out nqa_camera"),
+    ]
+    return {"cells": cells, "nbformat": 4, "nbformat_minor": 5,
+            "metadata": {"kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"},
+                         "language_info": {"name": "python"}}}
+
+
+NOTEBOOKS["nqa_camera_features.ipynb"] = camera_notebook()
 for name, nb in NOTEBOOKS.items():
     json.dump(nb, open(f"{ROOT}/kaggle/{name}", "w"), indent=1)
     print("wrote kaggle/" + name)
