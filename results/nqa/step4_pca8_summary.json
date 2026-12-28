@@ -1,0 +1,11 @@
+{"source": "Kaggle T4x2 run of kaggle/nqa_step4_pca8.ipynb (commit 81b8218), seed 0, final-epoch val, transcribed from the run log",
+ "mcan_pca8_v4": {"payload_bytes": 1449, "final": 56.83, "skipped": 0,
+   "val_by_epoch": {"1": 53.8, "4": 56.61, "7": 57.05, "10": 57.06, "13": 56.83},
+   "by_type": {"comparison": 67.37, "count": 21.24, "exist": 83.04, "object": 47.11, "status": 54.79},
+   "scene_gain_kept": 0.38, "note": "supersedes step 2 v2 (57.19, up to 88% of batches skipped)"},
+ "gpt2_lora16_pca8": {"payload_bytes": 1449, "final": 56.99,
+   "val_by_epoch": {"1": 55.05, "2": 55.48, "3": 56.27, "4": 57.08, "5": 56.99},
+   "by_type": {"comparison": 68.05, "count": 21.39, "exist": 82.62, "object": 47.32, "status": 55.5},
+   "peak_mem_gb": 12.16, "seconds": 20984, "scene_gain_kept": 0.54},
+ "grid": {"columns": ["uncompressed ~95 KB", "PCA-32 5.8 KB", "PCA-8 1.4 KB", "question only 0 B"],
+   "mcan": [59.49, 57.73, 56.83, 55.21], "gpt2_lora16": [58.13, 57.63, 56.99, 55.65]}}

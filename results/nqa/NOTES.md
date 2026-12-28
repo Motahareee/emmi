@@ -37,7 +37,7 @@ PCA fit on train scenes only, per object [512-d feature; standardized box], fp16
 | v1 (6f8c369) | loss → NaN at epoch 7 (d=32) and 8 (d=8); weights NaN, final 1.5% (chance-level) | fp16 overflow under AMP (input scale ruled out: reconstructed features have the same magnitude as raw) | v2: custom LayerNorm and AttFlat pooling in fp32; skip and count non-finite batches; stop early if weights go NaN |
 | v2 (0f9f8f1) | finished, but from epoch 8 non-finite batches skipped: d=8 up to 88% per epoch, d=32 ~5%; logged loss looked artificially low (0.106) | `q @ k` still multiplied in fp16 and cast afterwards, overflowing as weights grow; loss averaged over all steps incl. skipped | v3 (4f46f89): `q.float() @ k.float()`; loss averaged over non-skipped steps only |
 | v3 (4f46f89, run in step 3) | MCAN PCA-8 crashed at the first step: `value cannot be converted to type c10::Half` in `masked_fill(-1e9)` | autocast recasts every matmul to fp16 even when its inputs are `.float()`, so v3's scores were fp16 again (v2's `(q @ k).float()` was at least fp32 for the mask). CPU smoke tests run without AMP, so they couldn't catch it | v4: q·k inside `torch.autocast(enabled=False)`; verified on CPU with bf16 autocast that scores are now fp32 (v3 code gives bf16) |
-| v4 | pending (step 4) | | |
+| v4 (81b8218, run in step 4) | none: 0 skipped batches over 13 epochs | | PCA-8 = 56.83 (v2's 57.19 is superseded; skipped batches had acted like early stopping on an overfitting model) |
 
 v2 results (lower bound; clean through epoch 7 with identical numbers):
 
@@ -56,6 +56,19 @@ PCA-32 MCAN is not rerun: only ~5% of batches skipped, val flat 57.8 (epoch 7, 0
 
 Result: **GPT-2 + LoRA on PCA-32 = 57.63** (uncompressed 58.13, question-only 55.65) → keeps 80% of its scene gain
 at 16× less data; no instability (GPT-2 script uses grad clipping and HF attention). MCAN PCA-8 crashed (v3 bug above).
+
+## Step 4 — both servers on PCA-8 (`nqa_step4_pca8.ipynb`)
+
+Clean run, no problems. Final grid (seed 0 except the MCAN uncompressed/question-only references, mean of 2 seeds):
+
+| Server | ~95 KB | 5.8 KB (PCA-32) | 1.4 KB (PCA-8) | 0 B (question only) |
+|---|---|---|---|---|
+| MCAN-small | 59.5 | 57.7 (59%) | 56.8 (38%) | 55.2 |
+| GPT-2 + LoRA | 58.1 | 57.6 (80%) | 57.0 (54%) | 55.7 |
+
+(% = share of that server's scene gain kept.) At a fixed budget both servers land within 0.2 points of each other,
+i.e. what the latent carries does not depend on which server reads it. Seed noise for MCAN is ~0.4 (59.3 vs 59.7),
+so server-vs-server differences are within noise; compressed-vs-question-only gaps (1.2–2.5) are not.
 
 ## Lessons
 
