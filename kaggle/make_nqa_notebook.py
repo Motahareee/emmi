@@ -146,6 +146,14 @@ NOTEBOOKS = {
         ["nqa_pca.py", "nqa_mcan.py", "nqa_gpt2.py"], "nqa_gpt2.py", [0], tag="nqa_pca8",
         jobs=(("mcan_pca8", ("--vis", "lidar", "--pca", "8"), "nqa_mcan.py"),
               ("gpt2lora_pca8", ("--vis", "lidar", "--pca", "8", "--lora", "16")))),
+    "nqa_step5_fusion_gate.ipynb": notebook(
+        "NuScenes-QA step 5: does camera add to LiDAR? (fusion gate, MCAN-small)",
+        "**Attach the `nqa-camera` dataset** (*Add Input → Your Datasets*) before running. "
+        "GPU 0: camera only (6 CLIP embeddings per scene). GPU 1: LiDAR objects + camera tokens. "
+        "References (step 0): LiDAR 59.5, question-only 55.2; paper: camera 57.9, fused 60.4. "
+        "Fusion + compression experiments go ahead only if LiDAR + camera beats LiDAR by ≥ ~1 point. About 4.5 h on a T4.",
+        ["nqa_pca.py", "nqa_mcan.py"], "nqa_mcan.py", [0], tag="nqa_fusion_gate",
+        jobs=(("camera", ("--vis", "camera")), ("lidar_camera", ("--vis", "lidar+camera")))),
 }
 
 

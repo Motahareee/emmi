@@ -3,6 +3,8 @@ NuScenes-QA step 0 — reproduce the published MCAN-small baselines on one T4.
 
   --vis lidar : CenterPoint object features (paper: 59.5 overall on val)
   --vis none  : question-only, all object slots zeroed (paper: 53.4)
+  --vis camera / lidar+camera : 6 CLIP camera embeddings per scene (nqa_camera.py) as extra
+                tokens next to the objects, each with a learned per-camera embedding
 
 The gap between the two is the accuracy that scene information is worth, i.e. the
 range EMMI's compression has to work within. Faithful port of the official repo
@@ -43,7 +45,8 @@ parser.add_argument("--data-dir", required=True)
 parser.add_argument("--cache-dir", required=True)
 parser.add_argument("--glove", default="nqa_assets/glove_vocab.npz")
 parser.add_argument("--answers", default="nqa_assets/answer_dict.json")
-parser.add_argument("--vis", choices=["lidar", "none"], default="lidar")
+parser.add_argument("--vis", choices=["lidar", "none", "camera", "lidar+camera"], default="lidar")
+parser.add_argument("--camera", default="auto", help="dir with cam_feats.npy + cam_tokens.json (auto: find under /kaggle/input)")
 parser.add_argument("--seed", type=int, default=0)
 parser.add_argument("--prep-only", action="store_true", help="build the feature cache and exit")
 parser.add_argument("--pca", type=int, default=0,
@@ -124,10 +127,18 @@ def encode(split):
 
 
 data = {s: encode(s) for s in ("train", "val")}
-if args.vis == "lidar":
+use_lidar, use_cam = args.vis in ("lidar", "lidar+camera"), "camera" in args.vis
+if use_lidar:
     # whole feature table lives on the GPU (3.5 GB fp16) so batches are a single gather
     feats = torch.from_numpy(np.load(args.cache_dir + "/feats.npy")).to(dev)
     boxes = torch.from_numpy(np.load(args.cache_dir + "/boxes.npy")).to(dev)
+if use_cam:                                                         # rows joined on sample_token
+    import glob
+    cam_dir = args.camera if args.camera != "auto" else \
+        os.path.dirname(glob.glob("/kaggle/input/**/cam_feats.npy", recursive=True)[0])
+    cam_tok = {t: i for i, t in enumerate(json.load(open(cam_dir + "/cam_tokens.json")))}
+    cam = torch.from_numpy(np.load(cam_dir + "/cam_feats.npy")[[cam_tok[t] for t in tokens]]).to(dev)   # [S, 6, 512]
+    print(f"camera features: {tuple(cam.shape)} from {cam_dir}")
 
 
 compression = None
@@ -139,10 +150,11 @@ print(f"train {len(qa['train'])} / val {len(qa['val'])} questions, vis={args.vis
 
 
 def scene_batch(s_ix):
-    if args.vis == "none":
-        return (torch.zeros(len(s_ix), N_OBJ, FEAT_DIM, device=dev),
-                torch.zeros(len(s_ix), N_OBJ, BOX_DIM, device=dev))
-    return feats[s_ix].float(), boxes[s_ix]
+    if use_lidar:
+        obj, box = feats[s_ix].float(), boxes[s_ix]
+    else:
+        obj, box = torch.zeros(len(s_ix), N_OBJ, FEAT_DIM, device=dev), torch.zeros(len(s_ix), N_OBJ, BOX_DIM, device=dev)
+    return (obj, box, cam[s_ix].float()) if use_cam else (obj, box)
 
 
 # ── MCAN-small (port of src/models/mcan, MIT) ───────────────────────────────
@@ -232,11 +244,16 @@ class Net(nn.Module):
         self.enc, self.dec = nn.ModuleList(SA() for _ in range(LAYERS)), nn.ModuleList(SGA() for _ in range(LAYERS))
         self.attflat_img, self.attflat_lang = AttFlat(), AttFlat()
         self.proj_norm, self.proj = LayerNorm(FLAT_OUT), nn.Linear(FLAT_OUT, n_ans)
+        if use_cam:                                                     # created last: LiDAR-only init unchanged
+            self.cam_linear, self.cam_pos = nn.Linear(512, HID), nn.Parameter(torch.zeros(6, HID))
 
-    def forward(self, obj, box, q_ix):
+    def forward(self, obj, box, q_ix, cam=None):
         lm, om = make_mask(q_ix.unsqueeze(2)), make_mask(obj)
         lang, _ = self.lstm(self.embedding(q_ix))
         x = self.obj_linear(torch.cat([obj, self.bbox_linear(box)], -1))
+        if cam is not None:                                             # camera tokens join the object set
+            x = torch.cat([x, self.cam_linear(cam) + self.cam_pos], 1)
+            om = torch.cat([om, make_mask(cam)], -1)
         for enc in self.enc:
             lang = enc(lang, lm)
         for dec in self.dec:
@@ -268,7 +285,8 @@ def evaluate():
     pred = []
     for b in range(0, len(q_ix), 256):
         with torch.autocast(dev.type, enabled=amp):
-            pred.append(net(*scene_batch(s_ix[b:b + 256]), q_ix[b:b + 256]).argmax(-1))
+            sb = scene_batch(s_ix[b:b + 256])
+            pred.append(net(sb[0], sb[1], q_ix[b:b + 256], *sb[2:]).argmax(-1))
     correct = (torch.cat(pred) == a_ix).cpu().numpy()
     by = defaultdict(list)
     for c, q in zip(correct, qa["val"]):
@@ -293,7 +311,8 @@ for epoch in range(args.epochs):
         for pg in opt.param_groups:
             pg["lr"] = lr_at(step, lr_base)
         with torch.autocast(dev.type, enabled=amp):
-            out = net(*scene_batch(s_ix), q_ix)
+            sb = scene_batch(s_ix)
+            out = net(sb[0], sb[1], q_ix, *sb[2:])
         loss = F.cross_entropy(out.float(), a_ix, reduction="sum")
         if not torch.isfinite(loss):                                    # skip the batch, count it
             n_skipped += 1
@@ -320,6 +339,6 @@ result = {"vis": args.vis, "compression": compression, "seed": args.seed, "epoch
           "final_val": history[-1]["val"], "history": history,
           "n_params": sum(p.numel() for p in net.parameters())}
 os.makedirs(args.out, exist_ok=True)
-path = f"{args.out}/mcan_{args.vis}{f'_pca{args.pca}' if args.pca else ''}_seed{args.seed}{'_smoke' if args.limit else ''}.json"
+path = f"{args.out}/mcan_{args.vis.replace('+', '_')}{f'_pca{args.pca}' if args.pca else ''}_seed{args.seed}{'_smoke' if args.limit else ''}.json"
 json.dump(result, open(path, "w"), indent=2)
 print(f"FINAL val overall {result['final_val']['Overall']:.2f}  → {path}")
