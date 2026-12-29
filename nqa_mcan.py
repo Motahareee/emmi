@@ -133,9 +133,11 @@ if use_lidar:
     feats = torch.from_numpy(np.load(args.cache_dir + "/feats.npy")).to(dev)
     boxes = torch.from_numpy(np.load(args.cache_dir + "/boxes.npy")).to(dev)
 if use_cam:                                                         # rows joined on sample_token
-    import glob
-    cam_dir = args.camera if args.camera != "auto" else \
-        os.path.dirname(glob.glob("/kaggle/input/**/cam_feats.npy", recursive=True)[0])
+    cam_dir = args.camera
+    if cam_dir == "auto":                                           # attached Kaggle dataset, any mount layout
+        found = [r for r, _, fs in os.walk("/kaggle/input", followlinks=True) if "cam_feats.npy" in fs]
+        assert found, "cam_feats.npy not found under /kaggle/input: attach the nqa-camera dataset"
+        cam_dir = found[0]
     cam_tok = {t: i for i, t in enumerate(json.load(open(cam_dir + "/cam_tokens.json")))}
     cam = torch.from_numpy(np.load(cam_dir + "/cam_feats.npy")[[cam_tok[t] for t in tokens]]).to(dev)   # [S, 6, 512]
     print(f"camera features: {tuple(cam.shape)} from {cam_dir}")

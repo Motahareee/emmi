@@ -32,7 +32,7 @@ SETUP_MD = ("Settings: **Accelerator = GPU T4 x2**, **Internet = on**. Then *Sav
             "the notebook then finds it under `/kaggle/input` and skips the download.\n\n")
 
 
-def notebook(title, about, scripts, runner, seeds, extra=(), tag=None,
+def notebook(title, about, scripts, runner, seeds, extra=(), tag=None, needs_camera=False,
              jobs=(('lidar', ('--vis', 'lidar')), ('none', ('--vis', 'none')))):
     """runner: training script; the two jobs (label, args[, script]) run one per GPU, in parallel, for each
     seed. A job's own script overrides runner (e.g. MCAN on one GPU, GPT-2 on the other)."""
@@ -47,6 +47,11 @@ def notebook(title, about, scripts, runner, seeds, extra=(), tag=None,
              "DATA = CACHE = os.path.dirname(attached[0]) if attached else '/kaggle/working/nqa_data'\n"
              "print('data:', DATA, '(attached dataset)' if attached else '(will download)')\n"
              "!nvidia-smi -L\n"
+             + ("# fail fast: camera features must be attached before anything is downloaded\n"
+                "cam = [r for r, _, fs in os.walk('/kaggle/input', followlinks=True) if 'cam_feats.npy' in fs]\n"
+                "!find /kaggle/input -maxdepth 4 | head -30\n"
+                "assert cam, 'cam_feats.npy not found: Add Input → Your Datasets → nqa-camera, then rerun'\n"
+                "print('camera features:', cam[0])\n" if needs_camera else "") +
              "!pip -q install gdown\n"
              "!mkdir -p $DATA nqa_assets results/nqa logs"),
         *[code(f"%%writefile {name}\n" + open(f"{ROOT}/{name}").read()) for name in scripts],
@@ -152,7 +157,7 @@ NOTEBOOKS = {
         "GPU 0: camera only (6 CLIP embeddings per scene). GPU 1: LiDAR objects + camera tokens. "
         "References (step 0): LiDAR 59.5, question-only 55.2; paper: camera 57.9, fused 60.4. "
         "Fusion + compression experiments go ahead only if LiDAR + camera beats LiDAR by ≥ ~1 point. About 4.5 h on a T4.",
-        ["nqa_pca.py", "nqa_mcan.py"], "nqa_mcan.py", [0], tag="nqa_fusion_gate",
+        ["nqa_pca.py", "nqa_mcan.py"], "nqa_mcan.py", [0], tag="nqa_fusion_gate", needs_camera=True,
         jobs=(("camera", ("--vis", "camera")), ("lidar_camera", ("--vis", "lidar+camera")))),
 }
 
