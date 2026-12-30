@@ -79,6 +79,25 @@ Checked here on the real metadata + head of part 1: 34,149 samples / 204,894 ima
 matches the HF CLIP processor (cosine 1.0), zero-shot "city street with cars" 0.94 vs cat/fruit/beach.
 Gate before fusion+compression: paper's fusion gain is only +0.9 over LiDAR (60.4 vs 59.5); need ≥ ~1 to proceed.
 
+## Step 5 result — fusion gate failed
+
+| Edge input (MCAN) | Val | Train loss (ep 13) |
+|---|---|---|
+| question only | 55.2 | 0.97 |
+| camera (6 CLIP tokens) | 54.7 (peak 56.0 at ep 4) | 0.22 |
+| LiDAR | 59.5 | 0.47 |
+| LiDAR + camera | 56.6 (peak 57.2 at ep 10) | 0.54 |
+
+First attempt: the run found no camera features (Kaggle mounts datasets under /kaggle/input/datasets/<user>/<name>, deeper
+than the glob) and failed only after the 13-min LiDAR cache build. Fix: os.walk over /kaggle/input + check in the first cell.
+
+Camera hurts. Diagnosis: one global CLIP vector per camera is close to a unique scene fingerprint (34K scenes, ~13
+questions each), so the model memorises scene→answer instead of reading the scene: camera-only train loss collapses to
+0.22 while val falls after epoch 4, ending below question-only. With LiDAR it still costs 2.9 points. The paper's +0.9
+fusion gain came from object-level features of a 3D fusion detector (MSMDFusion), not global image embeddings.
+Decision: no fusion+compression study on NuScenes-QA with these features (would need object-level camera features:
+project 3D boxes into the images and pool CLIP patch tokens).
+
 ## Lessons
 
 - Check the edge-only / question-only floor first: it decides whether the task can show anything (COCO couldn't).

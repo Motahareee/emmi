@@ -1,0 +1,9 @@
+{"source": "Kaggle T4x2 run of kaggle/nqa_step5_fusion_gate.ipynb (commit d0bd8fb), MCAN-small, seed 0, final-epoch val, transcribed from the run log",
+ "camera": {"final": 54.74, "val_by_epoch": {"1": 54.38, "4": 55.96, "7": 55.2, "10": 54.72, "13": 54.74},
+            "train_loss_by_epoch": {"1": 1.1114, "4": 0.8476, "7": 0.6388, "10": 0.5056, "13": 0.2238},
+            "by_type": {"comparison": 63.42, "count": 19.01, "exist": 82.22, "object": 45.55, "status": 51.46}},
+ "lidar_camera": {"final": 56.64, "val_by_epoch": {"1": 53.56, "4": 56.57, "7": 56.42, "10": 57.19, "13": 56.64},
+            "train_loss_by_epoch": {"1": 1.1318, "4": 0.9762, "7": 0.8855, "10": 0.7853, "13": 0.5352},
+            "by_type": {"comparison": 66.23, "count": 20.78, "exist": 83.66, "object": 47.47, "status": 53.44}},
+ "references": {"lidar": 59.49, "question_only": 55.21, "paper_camera_bevdet": 57.9, "paper_fusion_msmdfusion": 60.4},
+ "gate": "failed: lidar+camera is 2.9 below lidar; camera-only is 0.5 below question-only and overfits (train loss 0.22, val peaks at epoch 4)"}
