@@ -98,6 +98,16 @@ fusion gain came from object-level features of a 3D fusion detector (MSMDFusion)
 Decision: no fusion+compression study on NuScenes-QA with these features (would need object-level camera features:
 project 3D boxes into the images and pool CLIP patch tokens).
 
+## Step 6 — per-object camera features (`nqa_camobj_features.ipynb`, `nqa_step6_camobj_gate.ipynb`)
+
+Fix for step 5: tie camera to objects instead of the scene. Each CenterPoint object's 3D box is projected into the
+6 cameras; the crop from the camera where it is largest is encoded with CLIP ViT-B/32. Slot = [LiDAR 512; camera 512; box].
+Box convention verified against nuScenes GT (147 matched boxes): LiDAR frame, [x, y, z_bottom, l, w, h, yaw];
+median BEV 0.15 m, z +0.07 m (z-as-centre would be −1.34 m), yaw 1.4°. Overlays drawn on real images match.
+99.98% of objects fall in some camera. Crops checked visually: many low-confidence duplicates the detector labels
+`traffic_cone` are pedestrians in the image, i.e. camera can correct the detector's class confusion.
+Gate: LiDAR + object camera vs LiDAR only, same code (v4), both on the same notebook.
+
 ## Lessons
 
 - Check the edge-only / question-only floor first: it decides whether the task can show anything (COCO couldn't).

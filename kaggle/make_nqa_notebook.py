@@ -32,7 +32,7 @@ SETUP_MD = ("Settings: **Accelerator = GPU T4 x2**, **Internet = on**. Then *Sav
             "the notebook then finds it under `/kaggle/input` and skips the download.\n\n")
 
 
-def notebook(title, about, scripts, runner, seeds, extra=(), tag=None, needs_camera=False,
+def notebook(title, about, scripts, runner, seeds, extra=(), tag=None, needs=None,
              jobs=(('lidar', ('--vis', 'lidar')), ('none', ('--vis', 'none')))):
     """runner: training script; the two jobs (label, args[, script]) run one per GPU, in parallel, for each
     seed. A job's own script overrides runner (e.g. MCAN on one GPU, GPT-2 on the other)."""
@@ -47,11 +47,11 @@ def notebook(title, about, scripts, runner, seeds, extra=(), tag=None, needs_cam
              "DATA = CACHE = os.path.dirname(attached[0]) if attached else '/kaggle/working/nqa_data'\n"
              "print('data:', DATA, '(attached dataset)' if attached else '(will download)')\n"
              "!nvidia-smi -L\n"
-             + ("# fail fast: camera features must be attached before anything is downloaded\n"
-                "cam = [r for r, _, fs in os.walk('/kaggle/input', followlinks=True) if 'cam_feats.npy' in fs]\n"
+             + ("# fail fast: the attached features must be there before anything is downloaded\n"
+                f"cam = [r for r, _, fs in os.walk('/kaggle/input', followlinks=True) if '{needs[0]}' in fs]\n"
                 "!find /kaggle/input -maxdepth 4 | head -30\n"
-                "assert cam, 'cam_feats.npy not found: Add Input → Your Datasets → nqa-camera, then rerun'\n"
-                "print('camera features:', cam[0])\n" if needs_camera else "") +
+                f"assert cam, '{needs[0]} not found: Add Input → Your Datasets → {needs[1]}, then rerun'\n"
+                "print('attached features:', cam[0])\n" if needs else "") +
              "!pip -q install gdown\n"
              "!mkdir -p $DATA nqa_assets results/nqa logs"),
         *[code(f"%%writefile {name}\n" + open(f"{ROOT}/{name}").read()) for name in scripts],
@@ -157,8 +157,17 @@ NOTEBOOKS = {
         "GPU 0: camera only (6 CLIP embeddings per scene). GPU 1: LiDAR objects + camera tokens. "
         "References (step 0): LiDAR 59.5, question-only 55.2; paper: camera 57.9, fused 60.4. "
         "Fusion + compression experiments go ahead only if LiDAR + camera beats LiDAR by ≥ ~1 point. About 4.5 h on a T4.",
-        ["nqa_pca.py", "nqa_mcan.py"], "nqa_mcan.py", [0], tag="nqa_fusion_gate", needs_camera=True,
+        ["nqa_pca.py", "nqa_mcan.py"], "nqa_mcan.py", [0], tag="nqa_fusion_gate", needs=("cam_feats.npy", "nqa-camera"),
         jobs=(("camera", ("--vis", "camera")), ("lidar_camera", ("--vis", "lidar+camera")))),
+    "nqa_step6_camobj_gate.ipynb": notebook(
+        "NuScenes-QA step 6: per-object camera + LiDAR fusion gate (MCAN-small)",
+        "**Attach the `nqa-camobj` dataset** (*Add Input → Your Datasets*) before running. "
+        "GPU 0: each object slot = [LiDAR feature; CLIP feature of the same object's camera crop]. "
+        "GPU 1: LiDAR only, same code, as the reference. Step 5's global camera tokens hurt (56.6 vs 59.5); "
+        "the paper's object-level fusion gives +0.9. Fusion + compression goes ahead if GPU 0 beats GPU 1 by ≥ ~1. "
+        "About 4.5 h on a T4.",
+        ["nqa_pca.py", "nqa_mcan.py"], "nqa_mcan.py", [0], tag="nqa_camobj_gate", needs=("cam_obj_feats.npy", "nqa-camobj"),
+        jobs=(("lidar_camobj", ("--vis", "lidar+camobj")), ("lidar", ("--vis", "lidar")))),
 }
 
 
@@ -193,6 +202,54 @@ def camera_notebook():
 
 
 NOTEBOOKS["nqa_camera_features.ipynb"] = camera_notebook()
+
+
+def camobj_notebook():
+    """One-off: CLIP features of each CenterPoint object's crop in the camera that sees it best."""
+    cells = [
+        md("# NuScenes-QA object-level camera features (CLIP ViT-B/32 on 3D-box crops), one-off\n\n"
+           "Settings: **Accelerator = GPU T4 x2** (one GPU is used), **Internet = on**. Needs a nuScenes account "
+           "with the Terms of Use accepted.\n\n"
+           "Builds the NuScenes-QA feature cache (same objects and order as training), projects every object's 3D box "
+           "into the 6 keyframe cameras, and encodes its crop. When it finishes, turn the output folder `nqa_camobj/` "
+           "into a Kaggle dataset named `nqa-camobj` (*Output → New Dataset*). About 1–1.5 h."),
+        code("BASE = 'https://d36yt3mvayqw5m.cloudfront.net/public/v1.0'   # nuScenes Trainval download links\n"
+             "META_URL = f'{BASE}/v1.0-trainval_meta.tgz'\n"
+             "BLOB_URLS = [f'{BASE}/v1.0-trainval{i:02d}_keyframes.tgz' for i in range(1, 11)]\n"
+             "open('urls.txt', 'w').write('\\n'.join(BLOB_URLS))\n"
+             "DATA = CACHE = '/tmp/nqa_data'      # outside /kaggle/working: only the camera features are output\n"
+             "!nvidia-smi -L\n!pip -q install gdown\n!mkdir -p $DATA meta nqa_assets nqa_camobj"),
+        *[code(f"%%writefile {name}\n" + open(f"{ROOT}/{name}").read()) for name in ("nqa_pca.py", "nqa_mcan.py", "nqa_camobj.py")],
+        code("%%writefile nqa_assets/answer_dict.json\n" + answers),
+        code("import base64\n"
+             f"open('nqa_assets/glove_vocab.npz', 'wb').write(base64.b64decode('{glove_b64}'))"),
+        code("import os, gdown\n"
+             "FILES = {'features.zip': ('1TNsK6cpQ4pd9fH1s7WFxTSXilrT2uNYb', 5_910_073_312),\n"
+             "         'NuScenes_train_questions.json': ('1U9WQTwv5v-8zxDw9l6Gl5qcX2VdIqszk', 115_766_817),\n"
+             "         'NuScenes_val_questions.json': ('1a_qWJzKA3R-QOY4lrWcBdEA8ck_yLl9p', 25_432_339)}\n"
+             "for name, (fid, size) in FILES.items():\n"
+             "    path = f'{DATA}/{name}'\n"
+             "    if not os.path.exists(path) or os.path.getsize(path) != size:\n"
+             "        gdown.download(id=fid, output=path, quiet=True)\n"
+             "    assert os.path.getsize(path) == size, f'{name}: got {os.path.getsize(path)} B, expected {size} B'\n"
+             "    print('ok', name)\n"
+             "!python3 -u nqa_mcan.py --data-dir $DATA --cache-dir $CACHE --prep-only && rm -f $DATA/features.zip"),
+        code("# calibration and poses from the metadata archive\n"
+             "import tarfile, urllib.request, shutil\n"
+             "want = {'sample_data.json', 'ego_pose.json', 'calibrated_sensor.json'}\n"
+             "with urllib.request.urlopen(META_URL) as r, tarfile.open(fileobj=r, mode='r|*') as t:\n"
+             "    for m in t:\n"
+             "        if m.name.split('/')[-1] in want:\n"
+             "            shutil.copyfileobj(t.extractfile(m), open('meta/' + m.name.split('/')[-1], 'wb'))\n"
+             "print('ok meta:', sorted(os.listdir('meta')))"),
+        code("!python3 -u nqa_camobj.py --cache-dir $CACHE --meta meta --urls urls.txt --out nqa_camobj"),
+    ]
+    return {"cells": cells, "nbformat": 4, "nbformat_minor": 5,
+            "metadata": {"kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"},
+                         "language_info": {"name": "python"}}}
+
+
+NOTEBOOKS["nqa_camobj_features.ipynb"] = camobj_notebook()
 for name, nb in NOTEBOOKS.items():
     json.dump(nb, open(f"{ROOT}/kaggle/{name}", "w"), indent=1)
     print("wrote kaggle/" + name)

@@ -5,6 +5,7 @@ NuScenes-QA step 0 — reproduce the published MCAN-small baselines on one T4.
   --vis none  : question-only, all object slots zeroed (paper: 53.4)
   --vis camera / lidar+camera : 6 CLIP camera embeddings per scene (nqa_camera.py) as extra
                 tokens next to the objects, each with a learned per-camera embedding
+  --vis lidar+camobj : per-object fusion, [LiDAR feature; CLIP crop of the same object (nqa_camobj.py)] per slot
 
 The gap between the two is the accuracy that scene information is worth, i.e. the
 range EMMI's compression has to work within. Faithful port of the official repo
@@ -45,7 +46,8 @@ parser.add_argument("--data-dir", required=True)
 parser.add_argument("--cache-dir", required=True)
 parser.add_argument("--glove", default="nqa_assets/glove_vocab.npz")
 parser.add_argument("--answers", default="nqa_assets/answer_dict.json")
-parser.add_argument("--vis", choices=["lidar", "none", "camera", "lidar+camera"], default="lidar")
+parser.add_argument("--vis", choices=["lidar", "none", "camera", "lidar+camera", "lidar+camobj"], default="lidar")
+parser.add_argument("--camobj", default="auto", help="dir with cam_obj_feats.npy (auto: find under /kaggle/input)")
 parser.add_argument("--camera", default="auto", help="dir with cam_feats.npy + cam_tokens.json (auto: find under /kaggle/input)")
 parser.add_argument("--seed", type=int, default=0)
 parser.add_argument("--prep-only", action="store_true", help="build the feature cache and exit")
@@ -127,11 +129,21 @@ def encode(split):
 
 
 data = {s: encode(s) for s in ("train", "val")}
-use_lidar, use_cam = args.vis in ("lidar", "lidar+camera"), "camera" in args.vis
+use_lidar, use_cam, use_camobj = args.vis in ("lidar", "lidar+camera", "lidar+camobj"), "camera" in args.vis, args.vis == "lidar+camobj"
 if use_lidar:
     # whole feature table lives on the GPU (3.5 GB fp16) so batches are a single gather
     feats = torch.from_numpy(np.load(args.cache_dir + "/feats.npy")).to(dev)
     boxes = torch.from_numpy(np.load(args.cache_dir + "/boxes.npy")).to(dev)
+if use_camobj:                                                      # same objects, same order as the cache
+    obj_dir = args.camobj
+    if obj_dir == "auto":
+        found = [r for r, _, fs in os.walk("/kaggle/input", followlinks=True) if "cam_obj_feats.npy" in fs]
+        assert found, "cam_obj_feats.npy not found under /kaggle/input: attach the nqa-camobj dataset"
+        obj_dir = found[0]
+    assert json.load(open(obj_dir + "/cam_obj_tokens.json")) == tokens, "object camera features: token order differs"
+    camobj = torch.from_numpy(np.load(obj_dir + "/cam_obj_feats.npy")).to(dev)                     # [S, 100, 512]
+    print(f"object camera features: {tuple(camobj.shape)} from {obj_dir}, "
+          f"{(camobj.abs().sum(-1) > 0).float().mean().item():.3f} of slots filled")
 if use_cam:                                                         # rows joined on sample_token
     cam_dir = args.camera
     if cam_dir == "auto":                                           # attached Kaggle dataset, any mount layout
@@ -154,6 +166,8 @@ print(f"train {len(qa['train'])} / val {len(qa['val'])} questions, vis={args.vis
 def scene_batch(s_ix):
     if use_lidar:
         obj, box = feats[s_ix].float(), boxes[s_ix]
+        if use_camobj:
+            obj = torch.cat([obj, camobj[s_ix].float()], -1)
     else:
         obj, box = torch.zeros(len(s_ix), N_OBJ, FEAT_DIM, device=dev), torch.zeros(len(s_ix), N_OBJ, BOX_DIM, device=dev)
     return (obj, box, cam[s_ix].float()) if use_cam else (obj, box)
@@ -242,7 +256,7 @@ class Net(nn.Module):
         super().__init__()
         self.embedding = nn.Embedding.from_pretrained(torch.from_numpy(emb).float(), freeze=False)
         self.lstm = nn.LSTM(300, HID, batch_first=True)
-        self.bbox_linear, self.obj_linear = nn.Linear(BOX_DIM, 512), nn.Linear(FEAT_DIM + 512, HID)
+        self.bbox_linear, self.obj_linear = nn.Linear(BOX_DIM, 512), nn.Linear(FEAT_DIM * (1 + use_camobj) + 512, HID)
         self.enc, self.dec = nn.ModuleList(SA() for _ in range(LAYERS)), nn.ModuleList(SGA() for _ in range(LAYERS))
         self.attflat_img, self.attflat_lang = AttFlat(), AttFlat()
         self.proj_norm, self.proj = LayerNorm(FLAT_OUT), nn.Linear(FLAT_OUT, n_ans)
