@@ -111,6 +111,19 @@ Gate: LiDAR + object camera vs LiDAR only, same code (v4), both on the same note
 Mix-up: the gate notebook was run before the extraction; its first-cell check stopped it in 9 s (no `nqa-camobj` yet).
 Extraction (T4, 2 h 21 min): geometry 3,086,672/3,087,238 objects in a camera (100.0%); all 10 archives streamed
 (~800 s each, ~20K images); every visible object encoded, 566 stay zero. Output → dataset `nqa-camobj`.
+(Kaggle's dataset search hides private datasets: use *Add Input → Your Datasets*. The JSON preview shows only 2,844
+of the 34,117 tokens; that is preview truncation, the file size matches.)
+
+## Step 6 result — gate passed
+
+| Edge input (uncompressed) | Val (final) | ep 4 / 7 / 10 |
+|---|---|---|
+| LiDAR + object camera | **60.39** | 59.1 / 60.2 / 59.8 |
+| LiDAR (same run) | 59.20 | 58.1 / 59.5 / 59.6 |
+
++1.2 (paper's detector-level fusion: +0.9), ahead at every eval, 0 skipped batches. Largest gains on status
+(+2.6: moving/parked/standing is visible in the image) and object (+1.5: the camera fixes class confusions).
+Caveat: one seed; MCAN seed noise ~0.4, so the gain is ~3× noise but not yet a two-seed result.
 
 ## Lessons
 

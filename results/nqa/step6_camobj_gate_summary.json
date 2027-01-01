@@ -1,0 +1,6 @@
+{"source": "Kaggle T4x2 run of kaggle/nqa_step6_camobj_gate.ipynb (commit b4a82ba), MCAN-small v4, seed 0, final-epoch val, transcribed from the run log; 0 skipped batches",
+ "lidar_camobj": {"final": 60.39, "val_by_epoch": {"1": 53.93, "4": 59.07, "7": 60.21, "10": 59.84, "13": 60.39},
+                  "by_type": {"comparison": 68.46, "count": 21.48, "exist": 85.27, "object": 55.71, "status": 60.93}},
+ "lidar":        {"final": 59.20, "val_by_epoch": {"1": 54.04, "4": 58.14, "7": 59.54, "10": 59.63, "13": 59.20},
+                  "by_type": {"comparison": 67.16, "count": 21.27, "exist": 84.34, "object": 54.26, "status": 58.32}},
+ "gain": 1.19, "paper_fusion_gain_msmdfusion": 0.9}

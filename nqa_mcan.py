@@ -39,7 +39,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-from nqa_pca import pca_roundtrip
+from nqa_pca import fused_pca_roundtrip, pca_roundtrip
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--data-dir", required=True)
@@ -53,6 +53,8 @@ parser.add_argument("--seed", type=int, default=0)
 parser.add_argument("--prep-only", action="store_true", help="build the feature cache and exit")
 parser.add_argument("--pca", type=int, default=0,
                     help="edge compression: each object -> D fp16 PCA coefficients, decoded at the server (0 = off)")
+parser.add_argument("--pca-mode", choices=["joint", "separate"], default="joint",
+                    help="lidar+camobj only: one PCA over both modalities (joint) or D/2 per modality (separate)")
 parser.add_argument("--epochs", type=int, default=13)
 parser.add_argument("--batch-size", type=int, default=128)
 parser.add_argument("--eval-every", type=int, default=3)
@@ -157,8 +159,9 @@ if use_cam:                                                         # rows joine
 
 compression = None
 if args.pca:
-    assert args.vis == "lidar"
-    compression = pca_roundtrip(feats, boxes, data["train"][1], args.pca)
+    assert args.vis in ("lidar", "lidar+camobj")
+    compression = (fused_pca_roundtrip(feats, camobj, boxes, data["train"][1], args.pca, args.pca_mode) if use_camobj
+                   else pca_roundtrip(feats, boxes, data["train"][1], args.pca))
     print("PCA edge compression:", compression)
 print(f"train {len(qa['train'])} / val {len(qa['val'])} questions, vis={args.vis}, device={dev}, amp={amp}")
 
@@ -355,6 +358,6 @@ result = {"vis": args.vis, "compression": compression, "seed": args.seed, "epoch
           "final_val": history[-1]["val"], "history": history,
           "n_params": sum(p.numel() for p in net.parameters())}
 os.makedirs(args.out, exist_ok=True)
-path = f"{args.out}/mcan_{args.vis.replace('+', '_')}{f'_pca{args.pca}' if args.pca else ''}_seed{args.seed}{'_smoke' if args.limit else ''}.json"
+path = f"{args.out}/mcan_{args.vis.replace('+', '_')}{f'_pca{args.pca}' if args.pca else ''}{f'_{args.pca_mode}' if args.pca and use_camobj else ''}_seed{args.seed}{'_smoke' if args.limit else ''}.json"
 json.dump(result, open(path, "w"), indent=2)
 print(f"FINAL val overall {result['final_val']['Overall']:.2f}  → {path}")

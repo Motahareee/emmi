@@ -168,6 +168,16 @@ NOTEBOOKS = {
         "About 4.5 h on a T4.",
         ["nqa_pca.py", "nqa_mcan.py"], "nqa_mcan.py", [0], tag="nqa_camobj_gate", needs=("cam_obj_feats.npy", "nqa-camobj"),
         jobs=(("lidar_camobj", ("--vis", "lidar+camobj")), ("lidar", ("--vis", "lidar")))),
+    "nqa_step7_fused_pca.ipynb": notebook(
+        "NuScenes-QA step 7: fusion + compression, fuse-then-compress vs compress-each (MCAN-small)",
+        "**Attach the `nqa-camobj` dataset** (*Add Input → Your Datasets*) before running. "
+        "Both GPUs send the same 32 fp16 coefficients per object (~5.8 KB per scene) from LiDAR + object camera. "
+        "GPU 0: joint PCA over [LiDAR; camera; box] (EMMI: fuse, then compress). GPU 1: separate PCA, 16 per modality. "
+        "References: LiDAR-only PCA-32 57.7 (same bytes), LiDAR + camera uncompressed 60.4 (~190 KB), "
+        "LiDAR uncompressed 59.2–59.5, question-only 55.2. About 4.5 h on a T4.",
+        ["nqa_pca.py", "nqa_mcan.py"], "nqa_mcan.py", [0], tag="nqa_fused_pca", needs=("cam_obj_feats.npy", "nqa-camobj"),
+        jobs=(("joint32", ("--vis", "lidar+camobj", "--pca", "32", "--pca-mode", "joint")),
+              ("separate32", ("--vis", "lidar+camobj", "--pca", "32", "--pca-mode", "separate")))),
 }
 
 
