@@ -93,7 +93,7 @@ def notebook(title, about, scripts, runner, seeds, extra=(), tag=None, needs=Non
              "rows = {}\n"
              "for f in sorted(glob.glob('results/nqa/*_seed*.json')):\n"
              "    r = json.load(open(f)); c = r.get('compression') or {}\n"
-             "    key = (r.get('server', 'mcan'), r['vis'] + (f\" pca{c['d']} ({c['payload_bytes']} B)\" if c else ''))\n"
+             "    key = (r.get('server', 'mcan'), r['vis'] + (f\" pca{c['d']} ({c['payload_bytes']} B)\" if c else '') + (f\" {c['mode']}\" if 'mode' in c else ''))\n"
              "    rows.setdefault(key, []).append(r['final_val'])\n"
              "for (server, vis), runs in rows.items():\n"
              "    print(f\"{server} / {vis}  n={len(runs)}\")\n"
@@ -214,8 +214,9 @@ def camera_notebook():
 NOTEBOOKS["nqa_camera_features.ipynb"] = camera_notebook()
 
 
-def camobj_notebook():
-    """One-off: CLIP features of each CenterPoint object's crop in the camera that sees it best."""
+def camobj_notebook(train=None):
+    """One-off: CLIP features of each CenterPoint object's crop in the camera that sees it best. With train (a
+    notebook() whose jobs read --camobj nqa_camobj), its training and summary cells run in the same session."""
     cells = [
         md("# NuScenes-QA object-level camera features (CLIP ViT-B/32 on 3D-box crops), one-off\n\n"
            "Settings: **Accelerator = GPU T4 x2** (one GPU is used), **Internet = on**. Needs a nuScenes account "
@@ -228,7 +229,8 @@ def camobj_notebook():
              "BLOB_URLS = [f'{BASE}/v1.0-trainval{i:02d}_keyframes.tgz' for i in range(1, 11)]\n"
              "open('urls.txt', 'w').write('\\n'.join(BLOB_URLS))\n"
              "DATA = CACHE = '/tmp/nqa_data'      # outside /kaggle/working: only the camera features are output\n"
-             "!nvidia-smi -L\n!pip -q install gdown\n!mkdir -p $DATA meta nqa_assets nqa_camobj"),
+             + ("SEEDS = [0]\n" if train else "") +
+             "!nvidia-smi -L\n!pip -q install gdown\n!mkdir -p $DATA meta nqa_assets nqa_camobj results/nqa logs"),
         *[code(f"%%writefile {name}\n" + open(f"{ROOT}/{name}").read()) for name in ("nqa_pca.py", "nqa_mcan.py", "nqa_camobj.py")],
         code("%%writefile nqa_assets/answer_dict.json\n" + answers),
         code("import base64\n"
@@ -253,13 +255,25 @@ def camobj_notebook():
              "            shutil.copyfileobj(t.extractfile(m), open('meta/' + m.name.split('/')[-1], 'wb'))\n"
              "print('ok meta:', sorted(os.listdir('meta')))"),
         code("!python3 -u nqa_camobj.py --cache-dir $CACHE --meta meta --urls urls.txt --out nqa_camobj"),
+        *(train["cells"][-2:] if train else []),
     ]
+    if train:
+        cells[0] = md(train["cells"][0]["source"].split("\n")[0] + " (extraction + training in one session)\n\n"
+                      "Settings: **Accelerator = GPU T4 x2**, **Internet = on**, **no inputs attached**. Then "
+                      "*Save Version → Save & Run All*. About 7 h: object camera features (~2.3 h, one GPU), then the "
+                      "two training runs (~4.5 h, one per GPU). The output keeps `nqa_camobj/`: make it a dataset "
+                      "`nqa-camobj` afterwards so later notebooks can skip the extraction.")
     return {"cells": cells, "nbformat": 4, "nbformat_minor": 5,
             "metadata": {"kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"},
                          "language_info": {"name": "python"}}}
 
 
 NOTEBOOKS["nqa_camobj_features.ipynb"] = camobj_notebook()
+NOTEBOOKS["nqa_step7_extract_and_fused_pca.ipynb"] = camobj_notebook(train=notebook(
+    "NuScenes-QA step 7: fusion + compression, fuse-then-compress vs compress-each (MCAN-small)", "",
+    ["nqa_pca.py", "nqa_mcan.py"], "nqa_mcan.py", [0], tag="nqa_fused_pca", extra=("--camobj", "nqa_camobj"),
+    jobs=(("joint32", ("--vis", "lidar+camobj", "--pca", "32", "--pca-mode", "joint")),
+          ("separate32", ("--vis", "lidar+camobj", "--pca", "32", "--pca-mode", "separate")))))
 for name, nb in NOTEBOOKS.items():
     json.dump(nb, open(f"{ROOT}/kaggle/{name}", "w"), indent=1)
     print("wrote kaggle/" + name)
